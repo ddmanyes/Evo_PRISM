@@ -1,0 +1,27 @@
+{
+  "version": "2026.10.22.6",
+  "packages": {
+    "EP-Setup-Windows-x64.zip": {
+      "sha256": "cd95fecc32694eddaf5f906676a116acd19ff240161aae575be82c18075a7cae",
+      "bytes": 46457873
+    },
+    "EP-Setup-macOS-universal.zip": {
+      "sha256": "60558175e2f6777f9ed4153e61ac9a506da8ecf20241e27694ebb9b952d4575b",
+      "bytes": 91275801
+    }
+  },
+  "distribution": "private-tailscale-https",
+  "public_http_download": false,
+  "ca_sha256": "50f79f98dac192b20dbf73f35c56f0b0c557ab267ff5199d1117cc1180b70785",
+  "endpoint": "https://mac-studio-1.tail4c5057.ts.net:8449",
+  "key_policy": "existing enrolled lcdda member key; no raw key embedded",
+  "validation": {
+    "macos": "arm64/Rosetta self-check; native client restart pending",
+    "windows": "archive checked; native Windows execution pending"
+  },
+  "signing": {
+    "macos": "ad-hoc; not notarized",
+    "windows": "unsigned launcher"
+  },
+  "lifecycle_fix": "close notification with 3-second grace; 90-second heartbeat fallback"
+}

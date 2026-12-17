@@ -5,7 +5,7 @@ Backend selected by ER_DB_BACKEND environment variable:
   - "postgres"           → PostgresStore (requires ER_PG_DSN)
 
 DSN example:
-  ER_PG_DSN=postgresql://er_rw:er_rw_pass@localhost:5432/evo_prism
+  ER_PG_DSN=postgresql://er_rw:<password>@localhost:5432/evo_prism
 """
 from __future__ import annotations
 

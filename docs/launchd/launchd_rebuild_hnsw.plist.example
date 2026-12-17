@@ -21,7 +21,7 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/zhanqiru/.venvs/hermes-bio-memory/bin/python</string>
+        <string>/Users/<user>/.venvs/hermes-bio-memory/bin/python</string>
         <string>/Volumes/NO NAME/bio_DB/scheduler/rebuild_hnsw.py</string>
     </array>
 
@@ -36,10 +36,10 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/rebuild_hnsw.log</string>
+    <string>/Users/<user>/bio_db_backups/rebuild_hnsw.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/rebuild_hnsw_err.log</string>
+    <string>/Users/<user>/bio_db_backups/rebuild_hnsw_err.log</string>
 
     <key>RunAtLoad</key>
     <false/>

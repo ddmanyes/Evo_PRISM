@@ -1,7 +1,7 @@
 """P3 Concurrency test: ≥5 writers simultaneously INSERT analysis_history + read sample_registry.
 
 Run:
-    ER_PG_DSN="postgresql://er_rw:er_rw_pass@127.0.0.1:5432/evo_prism_test" \
+    ER_PG_DSN="postgresql://er_rw:<password>@127.0.0.1:5432/evo_prism_test" \
     ER_DB_BACKEND=postgres \
     uv run python scripts/p3_concurrency_test.py
 

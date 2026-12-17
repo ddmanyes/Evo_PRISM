@@ -586,7 +586,7 @@ python run_visium_hd_showcase.py --roi-name my_roi --roi-x 9000 --roi-y 9000
   - [ ] `agent_history.py`（_exec_bio_history_* / _exec_bio_memory_* / _exec_bio_artifact_*）
 
 - [x] **AB7. pyrightconfig.json 環境變數化** *(2026-05-23 Session L 完成)*
-  - [x] 移除 `/Users/zhanqiru/.venvs` macOS 硬編碼，改用 `venvPath="."` + `venv=".venv"`（專案根的 `.venv` symlink）
+  - [x] 移除 `/Users/<user>/.venvs` macOS 硬編碼，改用 `venvPath="."` + `venv=".venv"`（專案根的 `.venv` symlink）
 
 - [ ] **AB8. start_bioagent.{sh,ps1} 路徑邏輯統一**
   - [ ] sh 版改用 `${HOME}` 或 env var；與 ps1 版 `$env:USERPROFILE` 邏輯對等
@@ -958,7 +958,7 @@ Wilcoxon one-sided（H₁: Δ<0）：**W=0，p=0.031**（< 0.05，顯著）；Ho
 - `.env.example`：補 `L3_DATA_ROOT` 與 `BULK_RNA_ROOT` 說明條目
 
 ### 🔧 AB7：pyrightconfig.json 去 macOS 硬編碼
-- `pyrightconfig.json`：`/Users/zhanqiru/.venvs` → `venvPath=".", venv=".venv"`（使用專案根既有的 `.venv` symlink，跨平台可用）
+- `pyrightconfig.json`：`/Users/<user>/.venvs` → `venvPath=".", venv=".venv"`（使用專案根既有的 `.venv` symlink，跨平台可用）
 
 **Commits**：`3f7a189` fix(HELIX): post-AA1 code review corrections | `2b22983` refactor(AB3,AB7): remove hardcoded paths; add BULK_RNA_ROOT setting
 
@@ -1044,9 +1044,9 @@ Wilcoxon one-sided（H₁: Δ<0）：**W=0，p=0.031**（< 0.05，顯著）；Ho
 
 ### 📄 計畫與任務之專案實體封存 (Portability & Porting Prep) — 已成功存檔！
 - **跨機防丟失設計**：考慮到腦區 (local appData) 在跨電腦間無法透過雲端硬碟/Git 同步，我們已主動將以下核心計畫與任務清單實體封存至專案中，確保跨設備轉移時能被新電腦上的 Agent 100% 攜帶與無縫讀取：
-  - [docs/plans/evaluation_and_testing_plan.md](file:///Users/zhanqiru/Library/CloudStorage/GoogleDrive-u9013039@gmail.com/我的雲端硬碟/PJ_save/bio_DB/docs/plans/evaluation_and_testing_plan.md) (測試與學術驗證方案 - **已存檔**)
-  - [docs/plans/implementation_plan.md](file:///Users/zhanqiru/Library/CloudStorage/GoogleDrive-u9013039@gmail.com/我的雲端硬碟/PJ_save/bio_DB/docs/plans/IMPLEMENTATION_PLAN.md) (實作計畫 - **已存檔**)
-  - [docs/plans/task.md](file:///Users/zhanqiru/Library/CloudStorage/GoogleDrive-u9013039@gmail.com/我的雲端硬碟/PJ_save/bio_DB/docs/plans/task.md) (任務清單 - **已存檔**)
+  - [docs/plans/evaluation_and_testing_plan.md](docs/plans/evaluation_and_testing_plan.md) (測試與學術驗證方案 - **已存檔**)
+  - [docs/plans/implementation_plan.md](docs/plans/IMPLEMENTATION_PLAN.md) (實作計畫 - **已存檔**)
+  - [docs/plans/task.md](docs/plans/task.md) (任務清單 - **已存檔**)
   - 這保障了您隨時轉移至另一台電腦測試時，新環境的 Agent 能夠完美無損地繼承當前的上下文與 TODO 進度。
 
 ### 🧬 生物資訊基準測試設計與對齊
@@ -1074,7 +1074,7 @@ Wilcoxon one-sided（H₁: Δ<0）：**W=0，p=0.031**（< 0.05，顯著）；Ho
 
 ### 🧪 測試與驗證
 - **相容性驗證**：在 `.venv`（即 `hermes-bio-memory`）環境下執行完整 pytest 測試套件，**562 個測試（559 passed, 3 skipped）全數通過**，證明在文檔重塑與相容性設計下，底層功能與指令完好無損，未引入任何 regression。
-- 撰寫品牌遷移 [walkthrough.md](file:///Users/zhanqiru/.gemini/antigravity-ide/brain/71daae6a-263f-4dd3-abfe-cf72457a7303/walkthrough.md) 與 [task.md](file:///Users/zhanqiru/.gemini/antigravity-ide/brain/71daae6a-263f-4dd3-abfe-cf72457a7303/task.md) 封存變更。
+- 撰寫品牌遷移 [walkthrough.md](file:///Users/<user>/.gemini/antigravity-ide/brain/71daae6a-263f-4dd3-abfe-cf72457a7303/walkthrough.md) 與 [task.md](file:///Users/<user>/.gemini/antigravity-ide/brain/71daae6a-263f-4dd3-abfe-cf72457a7303/task.md) 封存變更。
 
 ---
 
@@ -1129,7 +1129,7 @@ Wilcoxon one-sided（H₁: Δ<0）：**W=0，p=0.031**（< 0.05，顯著）；Ho
 - 擴充 `tests/test_star_schema.py` 新增 `TestToolPerfView`：
   - 驗證 `v_tool_perf_30d` 的 DDL 與資料聚合、30天內時間過濾。
 - 修正本機 `mmproj` 視覺模型檔路徑：
-  - 專案檔案中（包含 `CLAUDE.md`, `docs/launchd_multimodal_server.plist.example`, `README.md`, `SETUP.md`, `start_bioagent.sh`）的 `mmproj-BF16.gguf` 統一替換為實體路徑 `/Users/zhanqiru/mmproj-F16.gguf`。
+  - 專案檔案中（包含 `CLAUDE.md`, `docs/launchd_multimodal_server.plist.example`, `README.md`, `SETUP.md`, `start_bioagent.sh`）的 `mmproj-BF16.gguf` 統一替換為實體路徑 `/Users/<user>/mmproj-F16.gguf`。
 - **測試結果**：在虛擬環境下跑 pytest，**562 個測試（559 passed, 3 skipped）全數通過**，零 regression。
 
 ---
@@ -2854,7 +2854,7 @@ P1-C 揭露的後續任務：`mcp_tool_metrics` 是 `v_tool_perf_30d` 的前置�
 | **plan_zh.md Chapter 3 Mermaid 更新（中文）** | ✅ 5 張架構圖全部同步最新系統狀態：Diagram 1 新增 Bulk RNA / Proteomics L3 來源、fast_path.py；Diagram 2 加入 fast_path 前置攔截（step 0）；Diagram 3 加入 PM5 停滯偵測分支；Diagram 4 加入 user_approval、detect_stagnation()、f_promote·HealthScore 公式；Diagram 5 無需修改 |
 | **plan_zh.md 英文版架構圖（10 張）** | ✅ 所有 5 張中文圖各自補上英文版（節點 ID 加前綴避免衝突）；Appendix A7 HELIX 圖同步更新並補英文版；Appendix A8 ENGRAM 圖新增英文版 |
 | **全專案健康審查** | ✅ 101 個測試正確計數確認（18/50/33）；graduation.py TODO 確認為模板佔位符非 bug；test_helix_formulas 記憶體記錄由 26 修正為 18 |
-| **plan_zh.md 內容修復** | ✅ C1：source_hash→content_hash（3 處 + UNIQUE constraint）；C2：移除不存在的 git_commit 欄位；D1：目錄樹補 server/fast_path.py 與 server/graduation.py；F1：5 個 /Users/zhanqiru/ 絕對路徑改為相對連結；G5：Appendix A7 同步 Ch.3 最新版 |
+| **plan_zh.md 內容修復** | ✅ C1：source_hash→content_hash（3 處 + UNIQUE constraint）；C2：移除不存在的 git_commit 欄位；D1：目錄樹補 server/fast_path.py 與 server/graduation.py；F1：5 個 /Users/<user>/ 絕對路徑改為相對連結；G5：Appendix A7 同步 Ch.3 最新版 |
 | **paper_draft.md 圖片路徑更新** | ✅ Fig1 → v6_eng；Fig2 → v4_eng；Fig3 → V2_eng |
 | **docs/supplementary.md 建立** | ✅ 全新補充資料檔：Table S1（硬體+套件版本）、S2（G*Power power analysis）、S3（超參數完整表+可重現性 checklist）、S4（oracle query set 規格）、S5（完整統計結果含非顯著）、Note S1（adversarial 混淆矩陣）、Figure S1–S3 |
 | **paper_draft.md 補充資料連結** | ✅ S1–S5 所有引用改為帶錨點的 Markdown 連結 |

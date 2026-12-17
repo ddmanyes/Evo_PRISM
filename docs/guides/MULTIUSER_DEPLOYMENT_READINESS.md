@@ -77,7 +77,7 @@ env DUCKDB_PATH=/Volumes/KINGSTON/Evo_PRISM/bio_memory.duckdb \
 mkdir -p /Volumes/KINGSTON/Evo_PRISM/lab_exchange
 docker compose up -d --force-recreate
 docker compose ps
-curl -fsS http://100.87.59.15:8000/health
+curl -fsS http://<tailscale-ip>:8000/health
 ```
 
 驗收必須同時看到 `evo-prism`、`analysis-worker-cpu`、`analysis-worker-gpu` 正常；Web service 必須 healthy。

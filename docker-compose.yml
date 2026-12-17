@@ -103,7 +103,7 @@ services:
       # real content was sitting right here the whole time.
       - ./playbooks:/data/bio_db/playbooks
     ports:
-      - "100.87.59.15:8000:8000"   # Tailscale-only, matches lcdda(:9104)/second-brain(:9100) binding pattern
+      - "${EP_BIND_ADDR:-127.0.0.1}:8000:8000"   # Tailscale-only, matches lcdda(:9104)/second-brain(:9100) binding pattern
     depends_on:
       lock-init:
         condition: service_completed_successfully

@@ -15,6 +15,7 @@ Agent 查詢樣本清單或分析狀態時直接 Read 此檔，無需每次查�
 from __future__ import annotations
 
 import logging
+import contextlib
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -205,11 +206,11 @@ def _section4(con) -> str:
 # ── main export ───────────────────────────────────────────────────────────────
 
 
-def export_snapshot() -> Path:
+def export_snapshot(*, connection=None) -> Path:
     """產生 registry_snapshot.md，回傳輸出路徑。"""
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    with open_db(DUCKDB_PATH) as con:
+    with (contextlib.nullcontext(connection) if connection is not None else open_db(DUCKDB_PATH)) as con:
         _ts_row = con.execute(
             "SELECT MAX(last_updated) FROM sample_registry"
         ).fetchone()

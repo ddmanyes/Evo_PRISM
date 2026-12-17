@@ -45,6 +45,9 @@ dependencies = [
     "numpy>=1.24.0",
     "scipy>=1.11.0",
     "celltypist>=1.6.0",
+    # stain_quant 與 cellprofiler_* 影像模組實際 import skimage；正式映像有 0.26.0，
+    # 但先前沒宣告，uv 建出的環境跑不動那些模組與任何經 web_app 觸及它們的測試。
+    "scikit-image>=0.22.0",
     # === 視覺化 ===
     "matplotlib>=3.7.0",
     "seaborn>=0.13.0",

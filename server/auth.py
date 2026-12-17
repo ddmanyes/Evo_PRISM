@@ -52,11 +52,27 @@ def authenticate_token(
     if not raw_token:
         return AuthDecision.reject("missing")
 
-    resolved = lookup_fn(hash_api_key(raw_token))
-    if isinstance(resolved, Identity):
-        return AuthDecision.accept(resolved)
+    digest = hash_api_key(raw_token)
+    try:
+        resolved = lookup_fn(digest)
+    except Exception:
+        return AuthDecision.reject("registry_unavailable")
     if resolved is KeyState.REVOKED:
         return AuthDecision.reject("revoked")
+    from server.shared_key_registry import SharedRegistryUnavailable, lookup_shared_key
+
+    try:
+        shared = lookup_shared_key(digest)
+    except SharedRegistryUnavailable:
+        return AuthDecision.reject("registry_unavailable")
+    if shared is KeyState.REVOKED:
+        return AuthDecision.reject("revoked")
+    if isinstance(resolved, Identity):
+        if isinstance(shared, Identity) and shared.user_id != resolved.user_id:
+            return AuthDecision.reject("identity_conflict")
+        return AuthDecision.accept(resolved)
+    if isinstance(shared, Identity):
+        return AuthDecision.accept(shared)
 
     for owner_token in owner_tokens:
         if owner_token and hmac.compare_digest(raw_token, owner_token):
@@ -73,7 +89,7 @@ def authorize_tool(
     """Apply role hierarchy and the non-admin direct-analysis queue gate."""
     if not identity.permits(spec.required_role):
         return AuthDecision.reject("insufficient_role")
-    if spec.queueable and identity.role is not Role.ADMIN and not via_queue:
+    if spec.queueable and (identity.role is not Role.ADMIN or spec.resource_class == "sandbox") and not via_queue:
         return AuthDecision.reject("queue_required")
     return AuthDecision.accept(identity)
 

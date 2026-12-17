@@ -1,0 +1,11 @@
+services:
+  evo-prism:
+    image: evo_prism-evo-prism:motif-logo-web-20261022-r1
+    build:
+      context: /Users/lab_center/LocalWork/Codex/ep-motif-logo-20261022/candidate
+      dockerfile: Dockerfile.web
+  analysis-worker-cpu:
+    image: evo_prism-evo-prism:motif-logo-cpu-20261022-r1
+    build:
+      context: /Users/lab_center/LocalWork/Codex/ep-motif-logo-20261022/candidate
+      dockerfile: Dockerfile.cpu

@@ -1,0 +1,7 @@
+# Onboarding-only overlay on the exact verified production base.
+# Verified base image ID: sha256:96834dd66de422680f5f41e7050f53b7f5ba3c8eab42f4c3c6cb019ffbc6993a
+FROM evo_prism-evo-prism:regulation-20261022-r3
+COPY --chown=evoprism:evoprism server/onboarding.py /app/server/onboarding.py
+COPY --chown=evoprism:evoprism server/ep_client_setup.py /app/server/ep_client_setup.py
+COPY --chown=evoprism:evoprism server/ep_agent_setup.md /app/server/ep_agent_setup.md
+COPY --chown=evoprism:evoprism server/static/setup-downloads /app/server/static/setup-downloads

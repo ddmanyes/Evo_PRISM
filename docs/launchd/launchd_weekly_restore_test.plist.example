@@ -20,7 +20,7 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/zhanqiru/.venvs/hermes-bio-memory/bin/python</string>
+        <string>/Users/<user>/.venvs/hermes-bio-memory/bin/python</string>
         <string>/Volumes/NO NAME/bio_DB/scheduler/weekly_restore_test.py</string>
     </array>
 
@@ -39,9 +39,9 @@
     <false/>
 
     <key>StandardOutPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/weekly_restore_test.log</string>
+    <string>/Users/<user>/bio_db_backups/weekly_restore_test.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/weekly_restore_test_err.log</string>
+    <string>/Users/<user>/bio_db_backups/weekly_restore_test_err.log</string>
 </dict>
 </plist>

@@ -1,6 +1,6 @@
 # EP 實驗室成員連線、排隊分析與資料匯入
 
-這份流程讓實驗室同仁用個別 EP API key 查詢資料庫、提交分析，並用 Tailscale SFTP 或 rsync 傳入已處理好的資料。第一版不接受 FASTQ 前處理，也不提供 NDPI 轉檔。
+這份流程讓實驗室同仁用個別 EP API key 查詢資料庫、提交分析，並用專用的 SFTP 收件容器（見 [SFTP_INTAKE.md](SFTP_INTAKE.md)）傳入已處理好的資料。不接受 FASTQ 前處理；影像檔（NDPI、TIFF）只保存，不在匯入時轉檔。
 
 ## 權限與執行模型
 
@@ -97,27 +97,36 @@ python scripts/29_migrate_l1_cache_owner.py
 
 舊 cache row 會標為 `legacy:unattributed`，只供 admin 使用；舊的 `analysis_history` 若沒有 owner，同樣不會出現在一般成員結果中。這是刻意的 fail-closed 行為，不會猜測或自動重派舊紀錄的擁有者。
 
-## 資料傳入：Tailscale SFTP 或 rsync
+## 資料傳入：SFTP 收件容器
 
-先呼叫 `bio_staging_info`取得自己的 actor directory。每次上傳建立獨立 `upload_id`：
+先呼叫 `bio_staging_info`：`sftp` 欄位會給你的 SFTP 帳號、主機與埠；管理員須先登記你的公鑰（見 [SFTP_INTAKE.md](SFTP_INTAKE.md)）。你登入後只看得到 `/upload`，那就是你自己的 staging 目錄。每次上傳建立獨立 `upload_id`：
 
 ```text
-<actor-directory>/
+/upload/
 └── <upload-id>/
     ├── MANIFEST.json
     └── <analysis-ready files>
 ```
 
-允許的第一版格式：
+允許的格式（都必須是已處理好的輸出）：
 
 | `data_type` | `platform` | 至少需要 |
 |---|---|---|
-| `bulk_rnaseq` | `kallisto` | `abundance.tsv` 或 `abundance.h5` |
-| `bulk_rnaseq` | `salmon` | `quant.sf` |
+| `bulk_rnaseq` | `kallisto` | `abundance.tsv`（需有 `target_id`、`est_counts` 欄）或 `abundance.h5` |
+| `bulk_rnaseq` | `salmon` | `quant.sf`（需有 `Name`、`NumReads` 欄） |
 | `scrna` | `cellranger` | `filtered_feature_bc_matrix.h5` |
-| `visium` | `10x_visium` | filtered matrix + `tissue_positions*` |
-| `visium_hd` | `10x_visium_hd` | filtered matrix + `tissue_positions*` |
-| `proteomics` | `maxquant` | `proteinGroups.txt` |
+| `visium` | `10x_visium` | filtered matrix（`.h5` 或 `matrix.mtx.gz`）+ `tissue_positions*` |
+| `visium_hd` | `10x_visium_hd` | filtered matrix（`.h5` 或 `matrix.mtx.gz`）+ `tissue_positions*` |
+| `proteomics` | `maxquant` | `proteinGroups.txt`（需有 `Protein IDs` 欄） |
+| `multiome` | `cellranger_arc` | `filtered_feature_bc_matrix.h5` + `atac_fragments.tsv.gz` |
+| `atac` | `cellranger_atac` | `fragments.tsv.gz` + （`peaks.bed` 或 `filtered_peak_bc_matrix.h5`） |
+| `imaging` | `ndpi` | 至少一個 `.ndpi` |
+| `imaging` | `tiff` | 至少一個 `.tif`／`.tiff`／`.btf` |
+| `imaging` | `ome_tiff` | 至少一個 `.ome.tif`／`.ome.tiff` |
+
+匯入只保存檔案並登記樣本；`multiome`、`atac`、`imaging` 目前沒有對應的自動分析工具。
+
+驗證除了 SHA-256，還會檢查檔案內容：`.h5` 必須是 HDF5、影像必須是 TIFF／BigTIFF、`.gz` 必須是 gzip、空檔案一律拒絕。若用 `matrix.mtx.gz`，同資料夾必須有 `barcodes.tsv.gz` 與 `features.tsv.gz`（或 `genes.tsv.gz`），且矩陣的欄數、列數必須與兩者的行數一致——barcodes 順序與矩陣對不上時不會有任何錯誤訊息，所以在這裡擋下。
 
 Manifest 範例（每個實際檔案都必須列出）：
 
@@ -139,13 +148,31 @@ Manifest 範例（每個實際檔案都必須列出）：
 先傳數據，最後才傳 manifest，避免把半套資料當成完成包：
 
 ```bash
-rsync -av --partial --exclude MANIFEST.json ./upload/ \
-  '<ssh-user>@<tailscale-host>:<actor-directory>/<upload-id>/'
-rsync -av ./upload/MANIFEST.json \
-  '<ssh-user>@<tailscale-host>:<actor-directory>/<upload-id>/MANIFEST.json'
+# 在放有 upload/ 資料夾的目錄執行；<帳號>、<主機>、<埠> 來自 bio_staging_info 的 sftp 欄位
+sftp -i ~/.ssh/id_ed25519 -P <埠> <帳號>@<主機>
+sftp> mkdir /upload/<upload-id>
+sftp> put -r ./upload/sample-a /upload/<upload-id>/sample-a    # 先傳數據
+sftp> put ./upload/MANIFEST.json /upload/<upload-id>/MANIFEST.json   # 最後才傳 manifest
 ```
 
-SFTP 也依相同原則：`put -r` 數據後才 `put MANIFEST.json`。EP API key 只用於 MCP；SSH/SFTP 身分由 Tailscale SSH 或伺服器 SSH 帳號另行管理，不共用密鑰。
+**從 macOS 傳檔**：Finder 或 `cp` 會夾帶 `._*` 與 `.DS_Store`，驗證會直接拒絕整包。傳檔前先排除（`COPYFILE_DISABLE=1` 並清掉這些檔案）：
+
+```bash
+export COPYFILE_DISABLE=1
+find ./upload \( -name '._*' -o -name '.DS_Store' \) -delete
+```
+
+SFTP 容器沒有 shell，**不支援 rsync**（rsync 需要遠端 shell）。EP API key 只用於 MCP；SFTP 只認 ed25519（或 ecdsa）公鑰，與 API key 互不相通。
+
+### 容量限制
+
+| 項目 | 預設 | 環境變數 |
+|---|---|---|
+| 單次上傳 | 100 GB | `STAGING_MAX_GB_PER_UPLOAD` |
+| 每位成員 staging 累計 | 200 GB | `STAGING_MAX_GB_PER_ACTOR` |
+| 全碟剩餘空間警戒線 | 100 GB | `STAGING_MIN_FREE_GB` |
+
+超過前兩項時，驗證在計算 checksum 之前就會拒絕，並說明是哪一項超限。剩餘空間低於警戒線時，驗證仍可進行，但暫停 promotion。先用 `bio_staging_info` 查看自己的已用量、剩餘額度與各 `upload_id` 的狀態（`has_manifest=false` 表示還在傳輸或忘了最後傳 MANIFEST）。這些是軟限制，由 EP 在驗證與提升時檢查，不是檔案系統配額。
 
 上傳完成後先做無寫入驗證，再明確提升：
 
@@ -153,6 +180,8 @@ SFTP 也依相同原則：`put -r` 數據後才 `put MANIFEST.json`。EP API key
 {"tool":"bio_validate_staged_upload","arguments":{"upload_id":"<upload-id>"}}
 {"tool":"bio_promote_staged_upload","arguments":{"upload_id":"<upload-id>"}}
 ```
+
+提升成功後，EP 會把每個檔案的大小與 SHA-256 記入 `lab_exchange/manifests/<sample_id>.json`（寫入失敗會整個回滾到 staging），並更新 `docs/registry_snapshot.md`。這份紀錄可用 `scripts/verify_raw_integrity.py <樣本目錄> --manifest <該檔>` 驗證資料是否被改動。提升只放進 L3；L2（`silver/`）轉換不會自動執行，需請管理員處理，回應裡的 `l2_ready=false` 就是在提醒這件事。
 
 驗證會拒絕 checksum 不符、未列檔案、未知格式、`..` 路徑、symlink、AppleDouble、其他使用者的 staging 與重複 `sample_id`。提升時先完整重驗，再以同檔案系統 rename 移入 L3；registry 寫入失敗時會搬回 staging。
 
@@ -165,9 +194,20 @@ python scripts/provision_staging_user.py --user-id alice@example.org
 python scripts/provision_staging_user.py --user-id alice@example.org --apply
 ```
 
-`--apply` 只建立 EP actor directory 並設為 `0700`，不會建立 macOS/Linux 帳號，也不會修改 `sshd_config`。若要在 OS 層隱藏不同成員的原始上傳，應另建獨立 SSH 帳號/chroot；EP 本身在 validation/promotion 層強制 actor ownership。
+`provision_staging_user.py` 只建立 EP actor directory，不建立 SFTP 帳號；成員的 SFTP 帳號、公鑰與 chroot 由 `scripts/provision_sftp_user.py` 佈建（見 [SFTP_INTAKE.md](SFTP_INTAKE.md)）。OS 層的隔離由 SFTP 容器負責（每位成員只看得到自己的 `/upload`），EP 本身在 validation/promotion 層仍強制 actor ownership。
 
 Compose 以共用 named volume 上的 application lock 序列化 DuckDB server/worker 連線，避免多進程同時開啟檔案。實驗室使用人數或同時分析量增加後，應切換 `ER_DB_BACKEND=postgres`，以 PostgreSQL 作為生產佇列metadata後端。Windows 的單機 DuckDB 模式沒有 POSIX inter-process lock，不可用於這種多worker部署。
+
+## 紀錄與保存（使用規範）
+
+使用 EP 即表示同意以下紀錄；這是使用條件，不另設選項。
+
+- **記錄什麼**：每次 MCP 工具呼叫的工具名稱、經遮蔽的參數、結果摘要（前 1000 字，圖片不計）、結果狀態與耗時；沙盒與外部登記的程式碼；分析結果與錯誤訊息。
+- **不記錄什麼**：API key 本身（簽發金鑰的回應不存）、內部推理、二進位附件。憑證遮蔽依欄位名稱與常見格式，**無法保證擋住貼在文字裡的任意機密**，請勿把密碼、金鑰貼進對話或參數。
+- **誰能讀**：只有 admin（`bio_tool_call_log`，每次讀取都寫入稽核）。其他成員只看得到自己的分析紀錄。
+- **用途**：稽核、除錯，以及改善 EP（例如找出常被重寫的分析並升格為正式工具）。不會自動用於模型訓練。
+- **保存**：工具呼叫紀錄預設保存 180 天（約半年）（`TOOL_CALL_LOG_RETENTION_DAYS`），逾期由排程清除；分析紀錄與結果檔不在此清除範圍。
+- **登記分析時要附程式碼**：找不到適用工具而自行撰寫腳本時，完成後用 `bio_register_external_analysis_result` 登記，並以 `code` 或 `code_paths` 附上程式碼；沒有程式碼可附就用 `code_reason` 說明。非 admin 必須提供其中之一。
 
 ## 復原與稽核
 

@@ -14,6 +14,10 @@ class JobQueueError(RuntimeError):
     pass
 
 
+class LeaseLostError(JobQueueError):
+    """The worker can no longer commit a terminal state for this attempt."""
+
+
 class AnalysisJobQueue:
     def __init__(self, store: RegistryStore, *, max_pending_per_user: int = 3) -> None:
         self.store = store
@@ -31,8 +35,8 @@ class AnalysisJobQueue:
     ) -> dict:
         if not actor.permits(Role.ANALYST):
             raise JobQueueError("analyst role required")
-        if resource_class not in {"cpu", "gpu"}:
-            raise JobQueueError("resource_class must be cpu or gpu")
+        if resource_class not in {"cpu", "gpu", "sandbox"}:
+            raise JobQueueError("resource_class must be cpu, gpu or sandbox")
         if not isinstance(arguments, dict):
             raise JobQueueError("arguments must be an object")
         if self.store.count_pending_jobs(actor.user_id) >= self.max_pending_per_user:
@@ -97,8 +101,8 @@ class AnalysisJobQueue:
         resource_class: str,
         lease_seconds: int,
     ) -> dict | None:
-        if resource_class not in {"cpu", "gpu"}:
-            raise JobQueueError("resource_class must be cpu or gpu")
+        if resource_class not in {"cpu", "gpu", "sandbox"}:
+            raise JobQueueError("resource_class must be cpu, gpu or sandbox")
         return self.store.claim_next_job(
             worker_id,
             resource_class,
@@ -133,4 +137,4 @@ class AnalysisJobQueue:
             error=error,
         )
         if not changed:
-            raise JobQueueError("worker is not the active lease owner")
+            raise LeaseLostError("worker is not the active lease owner")

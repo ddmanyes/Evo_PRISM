@@ -12,6 +12,7 @@ tests/test_agent_tool_divergence.py 鎖定。
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import re
@@ -602,6 +603,12 @@ def _exec_bio_tool_health(args: dict) -> str:
 # （asyncio.run 橋接同一份 async handler），零行為變更。詳見 agent.py 決策 8-B 註解。
 
 
+_REGISTER_REMINDER = (
+    "\n自行撰寫腳本（沙盒或自己的環境）完成後，請用 bio_register_external_analysis_result "
+    "登記結果，並以 code／code_paths 附上程式碼（沒有程式碼時用 code_reason 說明）。"
+)
+
+
 def _exec_bio_find_tool(args: dict) -> str:
     """語意搜尋既有可重用工具；引導 Agent 重用而非從零重寫。"""
     from analysis.tool_search import search_tools
@@ -618,6 +625,7 @@ def _exec_bio_find_tool(args: dict) -> str:
             f"工具搜尋暫不可用（{e}）。可直接用 bio_execute_code，"
             "並優先 import 既有 analysis.* 函數（spatial_eda / bulk_eda / "
             "pathway_scoring / multiomics_integration / bulk_timeseries / report_generator）。"
+            f"{_REGISTER_REMINDER}"
         )
 
     if not results:
@@ -625,6 +633,7 @@ def _exec_bio_find_tool(args: dict) -> str:
             f"找不到夠相似的既有工具（query={query!r}）。"
             "→ 屬非標準分析，請改用 bio_execute_code 撰寫"
             "（仍可 import 沙盒白名單的 analysis.* 函數作為基礎）。"
+            f"{_REGISTER_REMINDER}"
         )
 
     lines = [
@@ -722,9 +731,13 @@ def _exec_bio_execute_code(args: dict) -> str:
     from datetime import datetime as dt, timezone as tz
     from config.settings import DYNAMIC_CODE_DIR, BIO_DB_ROOT
     from analysis.run_context import analysis_run
+    from server.auth import current_identity
 
     code = args["code"]
     description = args.get("description", "")
+    # 身分來自認證層，不接受呼叫端傳入；歷史紀錄與 archive 才能追溯是誰寫的。
+    actor = current_identity().user_id
+    code_sha256 = hashlib.sha256(code.encode("utf-8")).hexdigest()
     # timeout clamp（防呼叫端傳大數/非法值；原本只在 MCP 端做，統一 catalog 後搬進共用函式，
     # 讓 MCP 與 Web UI 兩端都受保護）
     try:
@@ -740,8 +753,12 @@ def _exec_bio_execute_code(args: dict) -> str:
             sample_id,  # type: ignore[arg-type]  # dynamic_code 允許 sample_id=None（NULL 安全，schema 無 NOT NULL；
             # seam 的型別標註尚未反映這個既有案例，故此處以型別註解而非放寬 store 全域契約來處理）
             "dynamic_code",
-            params={"description": description, "code_lines": len(code.splitlines())},
-            requested_by="agent",
+            params={
+                "description": description,
+                "code_lines": len(code.splitlines()),
+                "code_sha256": code_sha256,
+            },
+            requested_by=actor,
         ) as run:
             analysis_id = run.analysis_id
             assert run.started_at is not None  # __enter__ 已設定；narrowing 供型別檢查器辨識
@@ -786,6 +803,8 @@ _plt_orig.show = _hermes_show
                     "fig_count": 0,
                     "created_at": started_at.isoformat(),
                     "error_summary": f"SecurityError: {err_msg[:200]}",
+                    "requested_by": actor,
+                    "code_sha256": code_sha256,
                 }
                 (archive_dir / "meta.json").write_text(
                     json.dumps(sec_meta, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -825,6 +844,8 @@ _plt_orig.show = _hermes_show
                 "fig_count": fig_count,
                 "created_at": started_at.isoformat(),
                 "error_summary": error_summary,
+                "requested_by": actor,
+                "code_sha256": code_sha256,
             }
             (archive_dir / "meta.json").write_text(
                 json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"

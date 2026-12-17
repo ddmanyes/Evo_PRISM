@@ -21,12 +21,12 @@ artifact（analysis_artifacts）與 HELIX tools ledger 天生綁 DuckDB VSS/HNSW
 一個專用 DuckDB 連線，**絕不**用 store.write_conn() 去 flush artifact（Postgres 後端會 yield
 psycopg 連線而爆掉）。
 """
-
 from __future__ import annotations
 
 import json
 import logging
 import uuid
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -59,6 +59,8 @@ class AnalysisRun:
         parent_analysis_id: Optional[str] = None,
         tool_name: Optional[str] = None,
         canonical: bool = False,
+        strict_artifacts: bool = False,
+        short_connections: bool = False,
     ) -> None:
         self.sample_id = sample_id
         self.analysis_type = analysis_type
@@ -68,6 +70,8 @@ class AnalysisRun:
         self.tool_name = tool_name
         # canonical=True 才在成功時 mark_canonical（demote 前一個 canonical）。
         # 多數 analysis type 無 canonical 概念，預設 False 以忠實保留各分析函數既有行為。
+        self.strict_artifacts = strict_artifacts
+        self.short_connections = short_connections
         self.canonical = canonical
 
         self.analysis_id: str = str(uuid.uuid4())
@@ -86,45 +90,55 @@ class AnalysisRun:
         self.started_at = datetime.now(timezone.utc)
         self._store = get_store()
         # 專用 DuckDB 連線：供 HELIX tools ledger 讀 + artifact flush（VSS/HNSW，永遠 DuckDB）
-        self._duck = connect_db(_settings.DUCKDB_PATH)
+        self._duck = None if self.short_connections else connect_db(_settings.DUCKDB_PATH)
 
-        # tool_id：best-effort 從 HELIX ledger 解析當前 active 版本（tools 表天生 DuckDB）
-        tool_id: Optional[str] = None
-        if self.tool_name:
-            try:
-                tool_id = get_active_tool_id(self._duck, self.tool_name)
-            except Exception:  # tools 表不存在（隔離測試 DB）或尚未 register — 靜默 no-op
-                tool_id = None
+        try:
+            # tool_id：best-effort 從 HELIX ledger 解析當前 active 版本（tools 表天生 DuckDB）
+            tool_id: Optional[str] = None
+            if self.tool_name:
+                try:
+                    if self.short_connections:
+                        from store.duckdb_store import DuckDBStore
+                        with DuckDBStore(str(_settings.DUCKDB_PATH)).read_conn() as con:
+                            tool_id = get_active_tool_id(con, self.tool_name)
+                    else:
+                        tool_id = get_active_tool_id(self._duck, self.tool_name)
+                except Exception:  # tools 表不存在（隔離測試 DB）或尚未 register — 靜默 no-op
+                    tool_id = None
 
-        # parent lineage 僅對 canonical 類型有意義（此 run 將取代的當前 canonical）
-        if self.canonical and self.parent_analysis_id is None:
-            try:
-                self.parent_analysis_id = self._store.get_canonical_id(
-                    self.sample_id, self.analysis_type
-                )
-            except Exception:
-                self.parent_analysis_id = None
+            # parent lineage 僅對 canonical 類型有意義（此 run 將取代的當前 canonical）
+            if self.canonical and self.parent_analysis_id is None:
+                try:
+                    self.parent_analysis_id = self._store.get_canonical_id(
+                        self.sample_id, self.analysis_type
+                    )
+                except Exception:
+                    self.parent_analysis_id = None
 
-        self._store.insert_history(
-            self.analysis_id,
-            self.sample_id,
-            self.analysis_type,
-            json.dumps(self.params),
-            "running",
-            self.requested_by,
-            self.started_at,
-            tool_id=tool_id,
-            parameter_hash=param_hash(self.params),
-        )
-        # insert_history 無 parent 欄位；有 lineage 就補一筆 update（超集：忠實於 raw 路徑）
-        if self.parent_analysis_id:
-            try:
-                self._store.update_history(
-                    self.analysis_id, parent_analysis_id=self.parent_analysis_id
-                )
-            except Exception:
-                logger.warning("run_context: parent_analysis_id 寫入失敗（非致命）", exc_info=True)
-        return self
+            self._store.insert_history(
+                self.analysis_id,
+                self.sample_id,
+                self.analysis_type,
+                json.dumps(self.params),
+                "running",
+                self.requested_by,
+                self.started_at,
+                tool_id=tool_id,
+                parameter_hash=param_hash(self.params),
+            )
+            # insert_history 無 parent 欄位；有 lineage 就補一筆 update（超集：忠實於 raw 路徑）
+            if self.parent_analysis_id:
+                try:
+                    self._store.update_history(
+                        self.analysis_id, parent_analysis_id=self.parent_analysis_id
+                    )
+                except Exception:
+                    logger.warning("run_context: parent_analysis_id 寫入失敗（非致命）", exc_info=True)
+            return self
+        except BaseException:
+            if self._duck is not None:
+                self._duck.close()
+            raise
 
     # ── body 期間累積 ─────────────────────────────────────────────────────
     def artifact(
@@ -169,6 +183,13 @@ class AnalysisRun:
                     "既未成功也未拋例外，該筆已標為 failed"
                 )
 
+            # Strict publication callers cannot mark success after a swallowed artifact failure.
+            if self.strict_artifacts:
+                try:
+                    self._flush_artifacts()
+                except Exception as error:
+                    self._safe_fail(now, classify_exception(error))
+                    raise
             # 分支 2：成功收尾
             self._store.complete_history(
                 self.analysis_id,
@@ -185,42 +206,67 @@ class AnalysisRun:
                 )
             except Exception:
                 logger.warning("run_context: success diagnosis 寫入失敗（非致命）", exc_info=True)
-            self._flush_artifacts()
+            if not self.strict_artifacts:
+                self._flush_artifacts()
             try:
                 from scripts.export_registry import export_snapshot
 
-                export_snapshot()
+                if self.short_connections:
+                    from store.duckdb_store import DuckDBStore
+                    with DuckDBStore(str(_settings.DUCKDB_PATH)).read_conn() as con:
+                        export_snapshot(connection=con)
+                else:
+                    export_snapshot()
             except Exception as e:
                 logger.warning("run_context: export_snapshot 失敗（非致命）: %s", e)
             return False
         finally:
             try:
-                self._duck.close()
+                if self._duck is not None:
+                    self._duck.close()
             except Exception:
                 pass
 
     # ── 內部 helper ───────────────────────────────────────────────────────
     def _safe_fail(self, now: datetime, diagnosis: dict) -> None:
         try:
-            self._store.fail_history(self.analysis_id, now, failure_diagnosis=json.dumps(diagnosis))
+            self._store.fail_history(
+                self.analysis_id, now, failure_diagnosis=json.dumps(diagnosis)
+            )
         except Exception:
             logger.warning("run_context: fail_history 寫入失敗（非致命）", exc_info=True)
 
     def _flush_artifacts(self) -> None:
-        for path, atype, label, subtype, producing_fn in self._artifacts:
+        if self.short_connections:
+            # Only opt-in tools use short scopes. Reuse the public DuckDB store
+            # lock/connection contract even when metadata itself is PostgreSQL.
+            from store.duckdb_store import DuckDBStore
+            # Release between artifacts so API reads and lease heartbeats are
+            # not held behind the sum of eight embedding/checkpoint calls.
+            for index, artifact in enumerate(self._artifacts):
+                with DuckDBStore(str(_settings.DUCKDB_PATH)).write_conn() as con:
+                    self._flush_artifacts_to(con, [artifact])
+                if index + 1 < len(self._artifacts):
+                    time.sleep(.05)
+        else:
+            self._flush_artifacts_to(self._duck)
+
+    def _flush_artifacts_to(self, con, artifacts=None) -> None:
+        for path, atype, label, subtype, producing_fn in (self._artifacts if artifacts is None else artifacts):
             try:
+                if self.strict_artifacts and not path.is_file():
+                    raise FileNotFoundError(path)
                 if path.exists():
                     register_artifact(
-                        self._duck,
-                        self.analysis_id,
-                        path,
-                        atype,
-                        label,
-                        artifact_subtype=subtype,
-                        producing_fn=producing_fn,
+                        con, self.analysis_id, path, atype, label,
+                        artifact_subtype=subtype, producing_fn=producing_fn,
                     )
             except Exception as e:
-                logger.warning("run_context: register_artifact 失敗（非致命）path=%s: %s", path, e)
+                if self.strict_artifacts:
+                    raise
+                logger.warning(
+                    "run_context: register_artifact 失敗（非致命）path=%s: %s", path, e
+                )
 
 
 def analysis_run(
@@ -232,6 +278,8 @@ def analysis_run(
     parent_analysis_id: Optional[str] = None,
     tool_name: Optional[str] = None,
     canonical: bool = False,
+    strict_artifacts: bool = False,
+    short_connections: bool = False,
 ) -> AnalysisRun:
     """建立一次 Analysis Run 的 context manager。介面契約見模組 docstring。"""
     return AnalysisRun(
@@ -242,6 +290,8 @@ def analysis_run(
         parent_analysis_id=parent_analysis_id,
         tool_name=tool_name,
         canonical=canonical,
+        strict_artifacts=strict_artifacts,
+        short_connections=short_connections,
     )
 
 

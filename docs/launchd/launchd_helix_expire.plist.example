@@ -8,7 +8,7 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/zhanqiru/.venvs/hermes-bio-memory/bin/python</string>
+        <string>/Users/<user>/.venvs/hermes-bio-memory/bin/python</string>
         <string>/Volumes/NO NAME/bio_DB/scheduler/helix_expire_snapshots.py</string>
     </array>
 
@@ -28,9 +28,9 @@
     <false/>
 
     <key>StandardOutPath</key>
-    <string>/Users/zhanqiru/Library/Logs/bioagent/helix_expire.log</string>
+    <string>/Users/<user>/Library/Logs/bioagent/helix_expire.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/zhanqiru/Library/Logs/bioagent/helix_expire.log</string>
+    <string>/Users/<user>/Library/Logs/bioagent/helix_expire.log</string>
 </dict>
 </plist>

@@ -122,39 +122,60 @@ def ssgsea_score(
 
     Returns
     -------
-    Pathway × Sample 評分 DataFrame。
+    Pathway × Sample 評分 DataFrame。`attrs` 帶 `ssgsea_definition` 與 `ssgsea_alpha`
+    供下游追溯評分定義版本；TSV 輸出格式不變。
+
+    Notes
+    -----
+    富集走訪依表現量遞減進行（ssGSEA 定義要求），與輸入列序無關：平手基因先以名稱
+    遞增正規化再做 stable 排序，否則同分基因會沿用輸入列序而讓分數再度依賴列序。
+    每個樣本的分母只採該樣本實際有值的基因；NaN 基因不計入 miss，不以 0 代替缺值。
     """
-    n_genes = expr.shape[0]
     scores: dict[str, dict[str, float]] = {pw: {} for pw in gene_sets}
 
     for sample in expr.columns:
         col = expr[sample].dropna()
-        ranked = col.rank(ascending=False, method="average")
-        rank_arr = ranked.values
-        gene_idx = {g: i for i, g in enumerate(col.index)}
+        dropped = expr.shape[0] - col.shape[0]
+        if dropped:
+            logger.info(
+                "ssGSEA 樣本 %s：%d 基因有值、%d 基因缺值已排除（不計入 miss 分母）",
+                sample, col.shape[0], dropped,
+            )
+        if col.shape[0] < 2:
+            logger.warning(
+                "ssGSEA 樣本 %s 可用基因數 %d < 2，無法走訪富集曲線，評分記為 NaN",
+                sample, col.shape[0],
+            )
+            for pathway in gene_sets:
+                scores[pathway][sample] = np.nan
+            continue
+
+        # 名稱遞增正規化 → 表現量遞減 stable 排序：走訪順序與輸入列序完全無關。
+        normalized = col.sort_index(kind="stable")
+        walk = normalized.sort_values(ascending=False, kind="stable")
+        ranks = normalized.rank(ascending=False, method="average").loc[walk.index].to_numpy()
+        n_genes = walk.shape[0]
 
         for pathway, genes in gene_sets.items():
-            hit_idx = [gene_idx[g] for g in genes if g in gene_idx]
-            if not hit_idx:
+            hit_mask = walk.index.isin(set(genes))
+            n_hits = int(hit_mask.sum())
+            if not n_hits:
                 scores[pathway][sample] = np.nan
                 continue
 
-            hit_set = set(hit_idx)
-            n_miss = n_genes - len(hit_set)
-
-            hit_weights = np.array(
-                [rank_arr[i] ** alpha if i in hit_set else 0.0 for i in range(n_genes)]
-            )
-            miss_weights = np.array([0.0 if i in hit_set else 1.0 for i in range(n_genes)])
+            hit_weights = np.where(hit_mask, ranks ** alpha, 0.0)
+            miss_weights = np.where(hit_mask, 0.0, 1.0)
 
             hit_norm = hit_weights.sum() or 1.0
-            miss_norm = n_miss or 1.0
+            miss_norm = (n_genes - n_hits) or 1.0
 
             cumsum_hit = np.cumsum(hit_weights) / hit_norm
             cumsum_miss = np.cumsum(miss_weights) / miss_norm
             scores[pathway][sample] = float((cumsum_hit - cumsum_miss).sum())
 
     result = pd.DataFrame(scores).T  # Pathway × Sample
+    result.attrs["ssgsea_definition"] = "ep-ssgsea-v2-rankwalk"
+    result.attrs["ssgsea_alpha"] = alpha
     logger.info("ssGSEA 評分完成：%d 路徑 × %d 樣本", *result.shape)
     return result
 

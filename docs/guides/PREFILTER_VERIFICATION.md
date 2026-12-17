@@ -1,7 +1,7 @@
 # P0-A: Metadata Pre-filter Pushdown Verification
 
 **Generated**: 2026-05-19 17:31:36
-**DB**: `/Users/zhanqiru/Library/CloudStorage/GoogleDrive-u9013039@gmail.com/我的雲端硬碟/PJ_save/bio_DB/bio_memory.duckdb`
+**DB**: `<project-dir>`
 **Script**: `scripts/verify_prefilter_pushdown.py`
 
 ## Dataset Snapshot

@@ -23,6 +23,7 @@ tools/registry.json 欄位：
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import shutil
@@ -74,16 +75,36 @@ def compute_f_promote(reuse_count: int, user_approval: int, complexity: int) -> 
 def compute_code_complexity(code: str) -> int:
     """Return McCabe cyclomatic complexity of a code string via radon.
 
+    Sandbox code is usually a module-level script, which radon does not score
+    (it only reports functions and classes). The module body is therefore
+    scored as if it were one function, and the maximum over everything is used.
+
     Returns 1 (minimum/safest default) when radon is unavailable or parsing fails.
     Using 1 instead of 0 avoids over-rewarding trivially simple code.
     """
     try:
-        from radon.complexity import cc_visit
+        import ast
 
-        results = cc_visit(code)
-        if not results:
-            return 1
-        return max(r.complexity for r in results)
+        from radon.visitors import ComplexityVisitor
+
+        tree = ast.parse(code)
+        scores = [block.complexity for block in ComplexityVisitor.from_ast(tree).blocks]
+        if tree.body:
+            wrapper = ast.FunctionDef(
+                name="_module_body",
+                args=ast.arguments(
+                    posonlyargs=[], args=[], vararg=None, kwonlyargs=[],
+                    kw_defaults=[], kwarg=None, defaults=[],
+                ),
+                body=tree.body,
+                decorator_list=[],
+                returns=None,
+                type_comment=None,
+                type_params=[],
+            )
+            module = ast.fix_missing_locations(ast.Module(body=[wrapper], type_ignores=[]))
+            scores.extend(block.complexity for block in ComplexityVisitor.from_ast(module).blocks)
+        return max(scores) if scores else 1
     except Exception:
         return 1
 
@@ -127,11 +148,28 @@ def scan_candidates(
                 [min_reuse],
             ).fetchall()
         except duckdb.CatalogException:
-            raise RuntimeError(
-                "promotion_candidates VIEW 不存在，請確認 scripts/00_init_db.py 已執行最新版本。"
-            )
+            # The VIEW only counts rows tagged source='code_promotion', which nothing writes
+            # any more; hash-based reuse (code_reuse_candidates) does not need it.
+            logger.warning("promotion_candidates VIEW 不存在；僅使用程式碼雜湊重用來源。")
+            rows = []
 
         # Read user_approval if v22 migration has been applied; fall back to 0 otherwise.
+        # Hash-based reuse of sandbox code (the legacy VIEW below is only fed by rows
+        # tagged source='code_promotion', which nothing writes any more).
+        try:
+            hashed = [c for c in code_reuse_candidates(con) if c["reuse_count"] >= min_reuse]
+        except Exception:
+            logger.warning("code_reuse_candidates 失敗，僅使用 promotion_candidates VIEW", exc_info=True)
+            hashed = []
+        by_origin = {str(r[0]): {"origin_id": str(r[0]), "analysis_type": r[1],
+                                 "reuse_count": r[2], "last_used": r[3]} for r in rows}
+        for item in hashed:
+            by_origin.setdefault(item["origin_id"], item)
+        rows = [
+            (c["origin_id"], c["analysis_type"], c["reuse_count"], c["last_used"])
+            for c in sorted(by_origin.values(), key=lambda c: -c["reuse_count"])
+        ]
+        extra = {c["origin_id"]: c for c in hashed}
         origin_ids = [str(r[0]) for r in rows]
         approval_map: dict[str, int] = {}
         if origin_ids:
@@ -166,6 +204,8 @@ def scan_candidates(
                     "user_approval": user_approval,
                     "complexity": complexity,
                     "f_promote": round(score, 4),
+                    "distinct_users": extra.get(origin_id, {}).get("distinct_users"),
+                    "code_sha256": extra.get(origin_id, {}).get("code_sha256"),
                 }
             )
 
@@ -631,19 +671,111 @@ def detect_stagnation(
     return events
 
 
+def _read_archived_code(result_path: str | None) -> Optional[str]:
+    """Read code.py from a dynamic_code archive; refuse anything outside the sandbox.
+
+    Settings are read at call time (not import time) so the sandbox follows the
+    configured DYNAMIC_CODE_DIR.
+    """
+    from config import settings
+
+    if not result_path:
+        return None
+    archive = Path(result_path)
+    if not archive.is_absolute():
+        archive = Path(settings.BIO_DB_ROOT) / archive
+    try:
+        archive = archive.resolve()
+        if not archive.is_relative_to(Path(settings.DYNAMIC_CODE_DIR).resolve()):
+            return None
+        code_file = archive / "code.py"
+        return code_file.read_text(encoding="utf-8") if code_file.is_file() else None
+    except OSError:
+        return None
+
+
 def get_origin_code(origin_id: str) -> Optional[str]:
-    """從 analysis_history 取回首次生成的程式碼。"""
+    """取回首次生成的程式碼。
+
+    優先讀 parameters.generated_code（2026-05-20 前的舊紀錄）；沙盒執行
+    （analysis_type='dynamic_code'）改讀 results/dynamic_code/<日期>_<id>/code.py。
+    """
     from store.factory import get_store as _get_store
 
     with _get_store().read_conn() as con:
         row = con.execute(
-            "SELECT parameters FROM analysis_history WHERE analysis_id=?",
+            "SELECT parameters, analysis_type, result_path FROM analysis_history WHERE analysis_id=?",
             [origin_id],
         ).fetchone()
     if not row:
         return None
-    params = json.loads(row[0]) if isinstance(row[0], str) else row[0]
-    return params.get("generated_code")
+    params = json.loads(row[0]) if isinstance(row[0], str) else (row[0] or {})
+    legacy = params.get("generated_code")
+    if legacy:
+        return legacy
+    if row[1] == "dynamic_code":
+        return _read_archived_code(row[2])
+    return None
+
+
+def _code_hash_of(params: dict, result_path: str | None) -> Optional[str]:
+    """Hash recorded at run time, or computed from the archive for older runs."""
+    recorded = params.get("code_sha256")
+    if recorded:
+        return recorded
+    code = _read_archived_code(result_path)
+    return hashlib.sha256(code.encode("utf-8")).hexdigest() if code else None
+
+
+def code_reuse_candidates(con, *, min_code_lines: int | None = None) -> list[dict]:
+    """Group completed sandbox runs by identical code (SHA-256).
+
+    origin_id   = the earliest completed run of that code
+    reuse_count = completed runs after the origin
+    distinct_users = how many different users ran it
+
+    Only exact matches count; similar-but-not-identical code is not merged here.
+    One-liners are ignored (GRADUATION_MIN_CODE_LINES) so smoke tests are not
+    mistaken for reusable code.
+    """
+    from config.settings import GRADUATION_MIN_CODE_LINES
+
+    min_lines = GRADUATION_MIN_CODE_LINES if min_code_lines is None else min_code_lines
+    rows = con.execute(
+        """
+        SELECT analysis_id, requested_by, completed_at, result_path, parameters
+        FROM analysis_history
+        WHERE analysis_type = 'dynamic_code' AND status = 'completed'
+        ORDER BY started_at, analysis_id
+        """
+    ).fetchall()
+    groups: dict[str, list[tuple]] = {}
+    for analysis_id, requested_by, completed_at, result_path, raw in rows:
+        params = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        try:
+            lines = int(params.get("code_lines") or 0)
+        except (TypeError, ValueError):
+            lines = 0
+        if lines < min_lines:
+            continue
+        digest = _code_hash_of(params, result_path)
+        if digest:
+            groups.setdefault(digest, []).append((analysis_id, requested_by, completed_at))
+    found = []
+    for digest, runs in groups.items():
+        if len(runs) < 2:
+            continue
+        found.append(
+            {
+                "origin_id": str(runs[0][0]),
+                "analysis_type": "dynamic_code",
+                "reuse_count": len(runs) - 1,
+                "last_used": max((r[2] for r in runs if r[2] is not None), default=None),
+                "distinct_users": len({r[1] for r in runs}),
+                "code_sha256": digest,
+            }
+        )
+    return found
 
 
 # ── 審查（需 ANTHROPIC_API_KEY）─────────────────────────────────────────────

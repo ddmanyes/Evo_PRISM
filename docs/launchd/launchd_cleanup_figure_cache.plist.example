@@ -22,7 +22,7 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/zhanqiru/.venvs/hermes-bio-memory/bin/python</string>
+        <string>/Users/<user>/.venvs/hermes-bio-memory/bin/python</string>
         <string>/Volumes/NO NAME/bio_DB/scheduler/cleanup_figure_cache.py</string>
     </array>
 
@@ -35,10 +35,10 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/cleanup_figcache.log</string>
+    <string>/Users/<user>/bio_db_backups/cleanup_figcache.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/cleanup_figcache_err.log</string>
+    <string>/Users/<user>/bio_db_backups/cleanup_figcache_err.log</string>
 
     <key>RunAtLoad</key>
     <false/>

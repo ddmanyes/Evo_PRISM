@@ -15,7 +15,10 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Stage 1: Builder ──────────────────────────────────────────────────────────
-FROM python:3.11-slim AS builder
+# Base image pinned by digest (python:3.11-slim as resolved on 2026-10-13). An unpinned tag
+# moves upstream every few weeks, and any change to the base invalidates every layer after
+# it — including the multi-GB dependency install. Upgrade deliberately: change the digest.
+FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential curl libhdf5-dev \
@@ -37,13 +40,28 @@ ENV UV_SYSTEM_PYTHON=1
 # is required — just filtering its own line out of requirements.txt isn't enough, since
 # `uv pip install` still resolves+rebuilds it as omicverse's declared dependency; only a
 # package that's already present and satisfies the requirement gets left alone.
+#
+# CPU-only PyTorch (decision 2026-10-13). Containers on this Mac host have no GPU (Docker
+# Desktop has no Metal passthrough; GPU work runs host-native via MPS), and there is no plan
+# to move to an NVIDIA host. The default Linux wheels are CUDA builds: nvidia-*, triton and the
+# CUDA torch are ~4.1 of the ~4.9 GB of wheels and made one build take over three hours. So the
+# CUDA-flavoured entries are dropped from the exported (hash-pinned, fully transitive) list,
+# torch/torchvision are installed from the PyTorch CPU index at the versions the lock pins,
+# and everything else is installed with --no-deps (the list is already complete).
 RUN pip install --no-cache-dir "uv>=0.4,<1" scikit-misc==0.5.2 \
     && uv export --no-dev --no-install-project --extra bulk-analysis --extra mcseg \
         --format requirements-txt -o requirements.txt \
-    && uv pip install --system --no-cache -r requirements.txt
+    && TORCH_VER=$(sed -n 's/^torch==\([0-9.]*\) .*/\1/p' requirements.txt) \
+    && TV_VER=$(sed -n 's/^torchvision==\([0-9.]*\) .*/\1/p' requirements.txt) \
+    && test -n "$TORCH_VER" && test -n "$TV_VER" \
+    && awk '/^[^ #]/ { skip = ($0 ~ /^(nvidia-|triton==|torch==|torchvision==|cuda-bindings==|cuda-pathfinder==)/) } !skip' \
+        requirements.txt > requirements.cpu.txt \
+    && uv pip install --system --no-cache --no-deps --index-url https://download.pytorch.org/whl/cpu \
+        "torch==${TORCH_VER}+cpu" "torchvision==${TV_VER}+cpu" \
+    && uv pip install --system --no-cache --no-deps -r requirements.cpu.txt
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce
 
 LABEL org.opencontainers.image.title="Evo_PRISM" \
       org.opencontainers.image.description="Evolutionary Platform for Runtime Intelligence & Semantic Memory" \
@@ -64,6 +82,10 @@ WORKDIR /app
 COPY --from=builder /usr/local/lib/python3.11/site-packages \
                     /usr/local/lib/python3.11/site-packages
 COPY --from=builder /usr/local/bin /usr/local/bin
+
+# Fail the build (not the first request) if the CPU-only torch swap broke anything:
+# torch must be a CPU build, and the packages that import it must still load.
+RUN python -c "import torch, torchvision; assert torch.version.cuda is None, 'CUDA build of torch is still installed'; assert not torch.cuda.is_available(); import cellpose, scanpy; print('torch', torch.__version__, 'ok')"
 
 # Copy application source (.dockerignore excludes large data dirs + .duckdb files)
 COPY --chown=evoprism:evoprism . .

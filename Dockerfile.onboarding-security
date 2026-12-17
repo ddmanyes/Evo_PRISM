@@ -1,0 +1,7 @@
+# Exact running CellChat web base, preserving concurrent feature releases.
+FROM evo_prism-evo-prism:security-base-e207c3bad25f
+USER root
+RUN rm -rf /app/server/static/setup-downloads
+COPY --chown=evoprism:evoprism server/onboarding.py /app/server/onboarding.py
+COPY --chown=evoprism:evoprism server/ep_client_setup.py /app/server/ep_client_setup.py
+USER evoprism

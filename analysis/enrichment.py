@@ -11,8 +11,10 @@
         對 DEG 表的 up / down 兩個方向各自跑 ORA，每個資料庫 × 方向 → CSV + dot plot
 
 設計取捨：
-    gseapy.enrichr 需網路（Enrichr API）；無網或被防火牆擋時直接 raise，由 agent
-    fallback 提示用戶。GSEA prerank 走 offline GMT，較重，本檔暫只實作 ORA。
+    gseapy.enrichr 需網路（Enrichr API）。上游失敗不會 raise 也不會偽裝成零命中：
+    ``run_enrichr_single_status`` 回傳 FAILED 與原因，``run_ora`` 逐 library 記錄狀態、
+    允許部分成功，並在 summary/metrics 明示失敗數。GSEA prerank 走 offline GMT，
+    較重，本檔暫只實作 ORA。
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ import logging
 import re
 import sys
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import NamedTuple, Optional, Sequence
 
 import matplotlib
 import matplotlib.pyplot as plt
@@ -93,21 +95,36 @@ def split_deg_genes(
 # ── ORA via gseapy.enrichr ───────────────────────────────────────────────────
 
 
-def run_enrichr_single(
+class EnrichrOutcome(NamedTuple):
+    """一次 Enrichr 查詢的結果與狀態。
+
+    `status` 必須能分辨下列情形，呼叫端才不會把失敗讀成生物學陰性：
+        OK          有命中，`table` 非空
+        NO_HITS     上游正常回應但無命中
+        FAILED      上游呼叫失敗（網路、額度、API 變更…），`reason` 保留原因
+        EMPTY_INPUT 沒有輸入基因，未呼叫上游
+    """
+
+    status: str
+    table: pd.DataFrame
+    reason: Optional[str] = None
+
+
+def run_enrichr_single_status(
     gene_list: Sequence[str],
     library: str,
     *,
     organism: str = "human",
     cutoff: float = 0.05,
-) -> pd.DataFrame:
-    """對一個 gene_list × 一個 library 跑 Enrichr ORA。
+) -> EnrichrOutcome:
+    """對一個 gene_list × 一個 library 跑 Enrichr ORA，回傳帶狀態的結果。
 
-    回傳 gseapy 的 res2d DataFrame（含 Term / Overlap / P-value / Adjusted P-value / Genes 等欄）。
-    沒有命中時回空 DataFrame（不 raise）。
+    `table` 是 gseapy 的 res2d DataFrame（含 Term / Overlap / P-value /
+    Adjusted P-value / Genes 等欄）。失敗不吞成空表：狀態為 FAILED 並保留 `reason`。
     """
     _validate_library(library)
     if not gene_list:
-        return pd.DataFrame()
+        return EnrichrOutcome("EMPTY_INPUT", pd.DataFrame(), "沒有輸入基因")
 
     import gseapy as gp
 
@@ -123,8 +140,31 @@ def run_enrichr_single(
         )
     except Exception as exc:
         logger.warning("Enrichr %s 失敗：%s", library, exc)
-        return pd.DataFrame()
-    return enr.res2d if enr is not None and enr.res2d is not None else pd.DataFrame()
+        return EnrichrOutcome("FAILED", pd.DataFrame(), f"{type(exc).__name__}: {exc}")
+
+    table = enr.res2d if enr is not None and enr.res2d is not None else None
+    if table is None:
+        return EnrichrOutcome("FAILED", pd.DataFrame(), "上游回傳 None，無 res2d 可用")
+    if table.empty:
+        return EnrichrOutcome("NO_HITS", table)
+    return EnrichrOutcome("OK", table)
+
+
+def run_enrichr_single(
+    gene_list: Sequence[str],
+    library: str,
+    *,
+    organism: str = "human",
+    cutoff: float = 0.05,
+) -> pd.DataFrame:
+    """`run_enrichr_single_status` 的相容包裝，只回傳表格。
+
+    ⚠️ 這個入口無法分辨「上游失敗」與「真的沒有命中」——兩者都是空 DataFrame。
+    需要據此下結論或寫報告的呼叫端一律改用 `run_enrichr_single_status`。
+    """
+    return run_enrichr_single_status(
+        gene_list, library, organism=organism, cutoff=cutoff
+    ).table
 
 
 def dotplot_from_enrichr(
@@ -198,15 +238,9 @@ def bar_plot_from_enrichr(
 
 
 def _version_block() -> str:
-    import importlib as _il
-    import sys as _sys
-
-    pkgs = [
-        ("pandas", "pandas"),
-        ("numpy", "numpy"),
-        ("gseapy", "gseapy"),
-        ("matplotlib", "matplotlib"),
-    ]
+    import importlib as _il, sys as _sys
+    pkgs = [("pandas", "pandas"), ("numpy", "numpy"), ("gseapy", "gseapy"),
+            ("matplotlib", "matplotlib")]
     rows = [f"| Python | {_sys.version.split()[0]} |"]
     for label, pkg in pkgs:
         try:
@@ -306,8 +340,7 @@ def run_ora(
     }
 
     with analysis_run(
-        sample_id,
-        "bulk_enrichment",
+        sample_id, "bulk_enrichment",
         params=_params,
         requested_by=requested_by,
         parent_analysis_id=parent_analysis_id,
@@ -333,22 +366,21 @@ def run_ora(
         for direction, gene_list in directions.items():
             for lib in libraries:
                 tag = f"{prefix}__{direction}__{lib}"
-                res = run_enrichr_single(
+                outcome = run_enrichr_single_status(
                     gene_list,
                     lib,
                     organism=organism,
                     cutoff=pval_threshold,
                 )
+                res = outcome.table
                 csv_path = out_dir / f"{tag}_{ts}.csv"
-                if res is not None and not res.empty:
+                if outcome.status == "OK":
                     res.to_csv(csv_path, index=False)
                     artifact_files.append(
                         (csv_path, "csv", f"ORA {direction} / {lib}", "enrichment_table")
                     )
                     # 共用 pval 欄與 caption（bar + dot plot 都用）
-                    _pval_col = (
-                        "Adjusted P-value" if "Adjusted P-value" in res.columns else "P-value"
-                    )
+                    _pval_col = "Adjusted P-value" if "Adjusted P-value" in res.columns else "P-value"
                     _term_col = "Term" if "Term" in res.columns else res.columns[0]
                     n_sig = int((res[_pval_col] < pval_threshold).sum())
                     _top_row = res.nsmallest(1, _pval_col)
@@ -358,34 +390,30 @@ def run_ora(
                     # bar plot
                     bar_path = out_dir / f"{tag}_bar_{ts}.png"
                     bar_file = bar_plot_from_enrichr(
-                        res, output_path=bar_path, top_term=top_term, title=f"{direction} / {lib}"
+                        res, output_path=bar_path, top_term=top_term,
+                        title=f"{direction} / {lib}"
                     )
                     if bar_file:
                         barplot_md_parts.append(_file_to_b64_md(bar_path, f"Bar {direction}/{lib}"))
-                        artifact_files.append(
-                            (
-                                bar_path,
-                                "figure",
-                                f"ORA bar plot {direction} / {lib} — {_caption}",
-                                "enrichment_barplot",
-                            )
-                        )
+                        artifact_files.append((
+                            bar_path, "figure",
+                            f"ORA bar plot {direction} / {lib} — {_caption}",
+                            "enrichment_barplot",
+                        ))
                     # dot plot
                     png_path = out_dir / f"{tag}_{ts}.png"
                     if dotplot_from_enrichr(
                         res, output_path=png_path, top_term=top_term, title=tag
                     ):
                         dotplot_md_parts.append(_file_to_b64_md(png_path, tag))
-                        artifact_files.append(
-                            (
-                                png_path,
-                                "figure",
-                                f"ORA dot plot {direction} / {lib} — {_caption}",
-                                "enrichment_dotplot",
-                            )
-                        )
+                        artifact_files.append((
+                            png_path, "figure",
+                            f"ORA dot plot {direction} / {lib} — {_caption}",
+                            "enrichment_dotplot",
+                        ))
                 else:
-                    n_sig = 0
+                    # 失敗時 n_terms_sig 留 null：缺值不以 0 代替，否則讀起來像生物學陰性。
+                    n_sig = None if outcome.status == "FAILED" else 0
 
                 summary_rows.append(
                     {
@@ -393,6 +421,8 @@ def run_ora(
                         "library": lib,
                         "n_genes_input": len(gene_list),
                         "n_terms_sig": n_sig,
+                        "status": outcome.status,
+                        "reason": outcome.reason,
                     }
                 )
 
@@ -417,27 +447,45 @@ def run_ora(
         )
         artifact_files.append((report_path, "report", "Bulk 富集分析報告", "enrichment_report"))
 
-        total_sig = int(summary_df["n_terms_sig"].sum())
+        # 失敗列是 null，直接 sum 會把「全部失敗」算成 0 顯著通路。
+        sig_series = pd.to_numeric(summary_df["n_terms_sig"], errors="coerce")
+        has_evaluated = bool(sig_series.notna().any())
+        total_sig = int(sig_series.sum()) if has_evaluated else None
         n_lib = len(libraries)
+        status_counts = summary_df["status"].value_counts().to_dict()
+        n_failed = int(status_counts.get("FAILED", 0))
+        failed_libraries = sorted(
+            set(summary_df.loc[summary_df["status"] == "FAILED", "library"])
+        )
+        # 失敗計數放前綴：summary 欄位會被截到 80 字元，放後面會被切掉。
+        sig_label = str(total_sig) if has_evaluated else "NA"
         summary = (
-            f"[libs={n_lib}|sig={total_sig}] "
-            f"Bulk ORA {sample_id}：{n_lib} library × up/down，共 {total_sig} 顯著通路。"
+            f"[libs={n_lib}|sig={sig_label}|fail={n_failed}] "
+            + (
+                f"Bulk ORA {sample_id}：{n_lib} library × up/down 全部查詢失敗，無陰性結論。"
+                if not has_evaluated
+                else f"Bulk ORA {sample_id}：{n_lib} library × up/down，共 {total_sig} 顯著通路"
+                + (f"，{n_failed} 次查詢失敗（非陰性）。" if n_failed else "。")
+            )
         )[:80]
         n_directions = int(summary_df["direction"].nunique())
-        summary_metrics = json.dumps(
-            {
-                "n_directions": n_directions,
-                "n_libraries": n_lib,
-                "n_sig_pathways": total_sig,
-            }
-        )
+        summary_metrics = json.dumps({
+            "n_directions": n_directions,
+            "n_libraries": n_lib,
+            "n_sig_pathways": total_sig,
+            "n_sig_pathways_status": "EVALUATED" if has_evaluated else "NOT_EVALUATED_ALL_QUERIES_FAILED",
+            "n_queries_ok": int(status_counts.get("OK", 0)),
+            "n_queries_no_hits": int(status_counts.get("NO_HITS", 0)),
+            "n_queries_empty_input": int(status_counts.get("EMPTY_INPUT", 0)),
+            "n_queries_failed": n_failed,
+            "failed_libraries": failed_libraries,
+        })
 
         # 生命週期收尾（complete/canonical/diagnosis/artifact flush/snapshot）由 seam 統一處理。
         for path, atype, label, subtype in artifact_files:
             run.artifact(path, atype, label, subtype)
         run.complete(
-            report_path,
-            summary,
+            report_path, summary,
             summary_metrics=json.loads(summary_metrics),
         )
 

@@ -15,8 +15,12 @@ one with per-type special cases.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -68,9 +72,76 @@ def _register_artifacts(analysis_id: str, artifact_paths: list[dict]) -> list[st
     return artifact_ids
 
 
+MAX_INLINE_CODE_BYTES = 512 * 1024
+MAX_CODE_FILE_BYTES = 5 * 1024 * 1024
+MAX_CODE_FILES = 20
+
+
+def _collect_code(code: str | None, code_paths: list | None) -> list[dict]:
+    """Validate submitted code and return [{name, source(Path|bytes), sha256, bytes}]."""
+    items: list[dict] = []
+    if code:
+        data = code.encode("utf-8")
+        if len(data) > MAX_INLINE_CODE_BYTES:
+            raise ValueError(f"inline code is too large ({len(data)} bytes; limit {MAX_INLINE_CODE_BYTES})")
+        items.append({"name": "inline_code.txt", "data": data})
+    paths = list(code_paths or [])
+    if len(items) + len(paths) > MAX_CODE_FILES:
+        raise ValueError(f"at most {MAX_CODE_FILES} code files per registration")
+    used = {item["name"] for item in items}
+    for raw in paths:
+        path = Path(raw)
+        try:
+            path.resolve().relative_to(Path(BIO_DB_ROOT).resolve())
+        except ValueError:
+            raise ValueError(f"code path must be under BIO_DB_ROOT ({BIO_DB_ROOT}): {path}") from None
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"code path is not a regular file: {path}")
+        size = path.stat().st_size
+        if size > MAX_CODE_FILE_BYTES:
+            raise ValueError(f"code file is too large ({size} bytes; limit {MAX_CODE_FILE_BYTES}): {path.name}")
+        name = path.name
+        if name in used:
+            name = f"{len(used)}_{name}"
+        used.add(name)
+        items.append({"name": name, "path": path})
+    for item in items:
+        if "data" in item:
+            digest, size = hashlib.sha256(item["data"]).hexdigest(), len(item["data"])
+        else:
+            digest, size = hashlib.sha256(item["path"].read_bytes()).hexdigest(), item["path"].stat().st_size
+        item["sha256"], item["bytes"] = digest, size
+    return items
+
+
+def _archive_code(analysis_id: str, items: list[dict], requested_by: str) -> Path:
+    folder = Path(BIO_DB_ROOT) / "results" / "external_code" / analysis_id
+    folder.mkdir(parents=True, exist_ok=True)
+    for item in items:
+        target = folder / item["name"]
+        if "data" in item:
+            target.write_bytes(item["data"])
+        else:
+            shutil.copyfile(item["path"], target)
+    (folder / "code_manifest.json").write_text(
+        json.dumps(
+            {
+                "analysis_id": analysis_id,
+                "requested_by": requested_by,
+                "archived_at": datetime.now(timezone.utc).isoformat(),
+                "files": [{k: v for k, v in i.items() if k in ("name", "sha256", "bytes")} for i in items],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return folder
+
+
 @register_tool_on_import(
     tool_name="register_external_analysis_result",
-    version="1.1.0",
+    version="1.2.0",
     description=(
         "登記在 EP 系統外部完成的任意類型分析結果(不限 mcseg),補寫 analysis_history"
         " + artifact_registry,不重新執行任何運算。2026-07-21 新增,只做路徑安全檢查"
@@ -80,6 +151,9 @@ def _register_artifacts(analysis_id: str, artifact_paths: list[dict]) -> list[st
         " 2026-07-23 新增 supersedes_analysis_id:登記某筆分析的修正版時,"
         " 明確標記舊記錄 superseded、新記錄 canonical,避免兩筆並存時查詢者"
         " 誤用到已被修正的舊結果(dpcp01時序方向修正案例踩過這個坑)。"
+        " 2026-10-13 新增 code / code_paths / code_reason:留存產生此結果的程式碼"
+        "(存於 results/external_code/<analysis_id>/,雜湊記入 parameters._code),"
+        "供日後檢視與 HELIX 優化;require_code=True 時必須附程式碼或說明原因。"
     ),
 )
 def register_external_analysis_result(
@@ -91,6 +165,10 @@ def register_external_analysis_result(
     requested_by: str = "external_import",
     artifact_paths: list[dict] | None = None,
     supersedes_analysis_id: str | None = None,
+    code: str | None = None,
+    code_paths: list[str] | None = None,
+    code_reason: str | None = None,
+    require_code: bool = False,
 ) -> dict:
     """
     Register an externally-computed analysis result of any type into analysis_history.
@@ -115,14 +193,31 @@ def register_external_analysis_result(
             parallel analyses that don't replace anything (e.g. re-running
             geneset_score with a different marker set — that's a new analysis,
             not a correction, and both remain equally valid).
+        code: optional source text of the script that produced the result.
+        code_paths: optional script/notebook files (under BIO_DB_ROOT) to keep.
+        code_reason: why no code is attached (e.g. a vendor GUI step).
+        require_code: when True, registration needs code, code_paths or code_reason.
     """
     from store.factory import get_store
 
     sample_id = str(sample_id)
     analysis_type = str(analysis_type)
     result_path = Path(result_path)
-    params = params or {}
+    params = dict(params or {})
     artifact_paths = artifact_paths or []
+
+    code_items = _collect_code(code, code_paths)
+    reason = (code_reason or "").strip()
+    if require_code and not code_items and not reason:
+        raise ValueError(
+            "code is required: attach `code` or `code_paths` (the script that produced this "
+            "result), or explain in `code_reason` why there is none"
+        )
+    if code_items or reason:
+        params["_code"] = {
+            "files": [{k: i[k] for k in ("name", "sha256", "bytes")} for i in code_items],
+            "reason": reason or None,
+        }
 
     store = get_store()
     sample = store.get_sample(sample_id)
@@ -170,6 +265,8 @@ def register_external_analysis_result(
         tool_name="register_external_analysis_result",
     ) as run:
         analysis_id = run.analysis_id
+        if code_items:
+            _archive_code(analysis_id, code_items, requested_by)
         artifact_ids = _register_artifacts(analysis_id, artifact_paths)
         run.complete(result_path, summary)
 

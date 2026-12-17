@@ -1,0 +1,26 @@
+{
+  "origin": "EP regulation_library",
+  "source_database": [
+    "HOCOMOCO12_mouse.meme",
+    "JASPAR2024_vert.meme"
+  ],
+  "selection": "all distinct exact motif IDs in five_tf_fimo_hits.tsv and r14_fimo_hits.tsv; no p-value ranking",
+  "motif_ids": [
+    "EGR2.H12CORE.0.PSM.A",
+    "MA0472.2",
+    "MA1139.2",
+    "MA0051.2",
+    "MA1133.2",
+    "MA0113.4",
+    "TYY1.H12CORE.0.PSM.A",
+    "NRF1.H12CORE.0.PS.A",
+    "FOS.H12CORE.1.S.C"
+  ],
+  "source_files": {
+    "/Volumes/KINGSTON/Evo_PRISM/regulation_library/motif-enrichment-toolkit/motifdb/HOCOMOCO12_mouse.meme": "3d9c47dc396b3ba4e278cdfd29d526c1eb2fbad4895b5e2dc345f535f98c5f12",
+    "/Volumes/KINGSTON/Evo_PRISM/regulation_library/motif-enrichment-toolkit/motifdb/JASPAR2024_vert.meme": "dd494278d356a4e170908c74d6d8eb746a2c7504d6210cd51017141f21a65b18",
+    "/Volumes/KINGSTON/Evo_PRISM/regulation_library/motif-enrichment-toolkit/data/five_tf_fimo_hits.tsv": "a07dacf43901e06529d229b56b44fcaed57a49d8d94f887d728ac722b656a911",
+    "/Volumes/KINGSTON/Evo_PRISM/regulation_library/motif-enrichment-toolkit/data/r14_fimo_hits.tsv": "6ad497ec24589d03c5bfc4234d984bbaa0236bac3e38de67a480a3a0e1b8c252"
+  },
+  "limitation": "Reference motif probabilities used in prior EP analysis; not newly inferred sample motifs."
+}

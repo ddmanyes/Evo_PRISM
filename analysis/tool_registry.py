@@ -1734,6 +1734,8 @@ def register_tool_on_import(
     tool_name: str,
     version: str,
     description: str,
+    *,
+    backfill_on_return: bool = True,
 ) -> Callable:
     """Decorator to lazily register a tool callable on import.
 
@@ -1755,6 +1757,8 @@ def register_tool_on_import(
         @functools.wraps(fn)
         def wrapper(*args, **kwargs):
             res = fn(*args, **kwargs)
+            if not backfill_on_return:
+                return res  # canonical analysis_run already pinned tool_id
             analysis_id = None
             if isinstance(res, tuple) and len(res) > 0 and isinstance(res[0], str):
                 analysis_id = res[0]

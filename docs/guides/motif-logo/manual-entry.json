@@ -1,0 +1,76 @@
+{
+  "id": 38,
+  "code": "bio_run_regulation / motif_logo",
+  "title": "DNA motif ATCG 序列標誌圖",
+  "titleEn": "DNA motif sequence logos",
+  "category": "reg",
+  "status": "real",
+  "badge": "REFERENCE MOTIF",
+  "method": "呈現 EP 既有參考 motif 的鹼基偏好。操作：連線 /regulation → 載入 EP 既有 FIMO 對應的參考 motif → 核對 probabilities / information → 提交分析。自有 CSV/TSV 需 motif_id,position,A,C,G,T；counts 為整數、probabilities 每列和為1。",
+  "methodEn": "Show base preferences in existing EP reference motifs. Connect to /regulation, load EP reference motifs, confirm probabilities/information and submit. Custom CSV/TSV requires motif_id,position,A,C,G,T; counts are integers and probability rows sum to one.",
+  "outputs": "PNG、SVG、原始矩陣、機率／字母高度／資訊量 CSV 與來源摘要。每次最多12個motif，每個最多100位置。支援反向互補。",
+  "outputsEn": "PNG, SVG, source matrices, probabilities, letter heights, information-content CSV and provenance. Up to 12 motifs and 100 positions each; reverse complement supported.",
+  "image": "figures/38-motif-logo-1.png",
+  "caption": "EP 既有 FIMO 結果對應的參考 motif；字母高度為機率 × 資訊量。原始資料庫矩陣，不是樣本重新估計。",
+  "captionEn": "Reference motifs matched by exact IDs from existing EP FIMO results. Letter height is probability × information content; not sample-estimated motifs.",
+  "sources": [
+    "EP regulation_library/motif-enrichment-toolkit/motifdb/HOCOMOCO12_mouse.meme",
+    "EP regulation_library/motif-enrichment-toolkit/motifdb/JASPAR2024_vert.meme",
+    "EP-motif-logo-provenance.json contains full source paths and SHA256."
+  ],
+  "images": [
+    {
+      "image": "figures/38-motif-logo-1.png",
+      "caption": "EP 既有 FIMO 結果對應的參考 motif；字母高度為機率 × 資訊量。原始資料庫矩陣，不是樣本重新估計。",
+      "captionEn": "Reference motifs matched by exact IDs from existing EP FIMO results. Letter height is probability × information content; not sample-estimated motifs.",
+      "sources": [
+        "EP regulation_library/motif-enrichment-toolkit/motifdb/HOCOMOCO12_mouse.meme",
+        "EP regulation_library/motif-enrichment-toolkit/motifdb/JASPAR2024_vert.meme",
+        "EP-motif-logo-provenance.json contains full source paths and SHA256."
+      ]
+    },
+    {
+      "image": "figures/38-motif-logo-2.png",
+      "caption": "EP 既有 FIMO 結果對應的參考 motif；字母高度為機率 × 資訊量。原始資料庫矩陣，不是樣本重新估計。",
+      "captionEn": "Reference motifs matched by exact IDs from existing EP FIMO results. Letter height is probability × information content; not sample-estimated motifs.",
+      "sources": [
+        "EP regulation_library/motif-enrichment-toolkit/motifdb/HOCOMOCO12_mouse.meme",
+        "EP regulation_library/motif-enrichment-toolkit/motifdb/JASPAR2024_vert.meme",
+        "EP-motif-logo-provenance.json contains full source paths and SHA256."
+      ]
+    },
+    {
+      "image": "figures/38-motif-logo-3.png",
+      "caption": "EP 既有 FIMO 結果對應的參考 motif；字母高度為機率 × 資訊量。原始資料庫矩陣，不是樣本重新估計。",
+      "captionEn": "Reference motifs matched by exact IDs from existing EP FIMO results. Letter height is probability × information content; not sample-estimated motifs.",
+      "sources": [
+        "EP regulation_library/motif-enrichment-toolkit/motifdb/HOCOMOCO12_mouse.meme",
+        "EP regulation_library/motif-enrichment-toolkit/motifdb/JASPAR2024_vert.meme",
+        "EP-motif-logo-provenance.json contains full source paths and SHA256."
+      ]
+    }
+  ],
+  "processing": "R = 2 - H (uniform background); height = p*R or p. No small-sample correction. Not TF activity, affinity, enrichment or de novo discovery. Nine exact motif IDs / 115 positions.",
+  "downloads": [
+    {
+      "label": "操作與判讀 PDF",
+      "path": "EP-motif-logo-guide.pdf"
+    },
+    {
+      "label": "EP 參考矩陣 TSV",
+      "path": "EP-motif-logo-reference.tsv"
+    },
+    {
+      "label": "來源與 SHA256",
+      "path": "EP-motif-logo-provenance.json"
+    },
+    {
+      "label": "完整 SVG 圖",
+      "path": "EP-motif-logo.svg"
+    },
+    {
+      "label": "繪圖數值 CSV",
+      "path": "EP-motif-logo-values.csv"
+    }
+  ]
+}

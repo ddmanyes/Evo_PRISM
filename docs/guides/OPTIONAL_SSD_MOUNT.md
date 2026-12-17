@@ -18,7 +18,7 @@ SSD 必須存在：
 cd /Volumes/KINGSTON/Evo_PRISM
 docker compose up -d --force-recreate
 docker compose ps
-curl -fsS http://100.87.59.15:8000/health
+curl -fsS http://<tailscale-ip>:8000/health
 ```
 
 適用情境：MCP 查詢、歷史與 artifact 操作、一般分析，以及不讀取 SSD 原始檔的

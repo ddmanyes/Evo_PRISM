@@ -154,3 +154,5 @@ i:\\
 # Isolated personal setup and CI evidence
 /local-data/
 /.ci-tmp/
+# SFTP intake: member identities and public keys are local state
+/sftp/

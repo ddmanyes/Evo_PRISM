@@ -53,7 +53,25 @@ ANALYSIS_JOB_LEASE_SECONDS = int(os.getenv("ANALYSIS_JOB_LEASE_SECONDS", "300"))
 ANALYSIS_JOB_POLL_SECONDS = float(os.getenv("ANALYSIS_JOB_POLL_SECONDS", "2"))
 LAB_EXCHANGE_ROOT = Path(os.getenv("LAB_EXCHANGE_ROOT", BIO_DB_ROOT / "lab_exchange"))
 STAGING_ROOT = Path(os.getenv("STAGING_ROOT", LAB_EXCHANGE_ROOT / "staging"))
+# SFTP 收件容器的設定（成員公鑰、帳號對應、產生的 compose 掛載）；含成員識別，不進 git
+SFTP_CONFIG_DIR = Path(os.getenv("SFTP_CONFIG_DIR", BIO_DB_ROOT / "sftp"))
+# 成員連線用的 SFTP 位址（host:port，例如 <tailscale-ip>:2222）；空字串＝未啟用，bio_staging_info 不顯示
+SFTP_ENDPOINT = os.getenv("SFTP_ENDPOINT", "").strip()
 INGESTED_L3_ROOT = Path(os.getenv("INGESTED_L3_ROOT", LAB_EXCHANGE_ROOT / "l3_ingested"))
+# promote 時寫入的完整性 manifest（容器已掛載 lab_exchange；主機端再同步進 git 的 data_manifests/）
+INTAKE_MANIFEST_DIR = Path(os.getenv("INTAKE_MANIFEST_DIR", LAB_EXCHANGE_ROOT / "manifests"))
+
+# 工具呼叫紀錄（tool_call_log）保存天數；超過才會被 scheduler/cleanup_tool_call_log.py 清除（預設只預覽）
+TOOL_CALL_LOG_RETENTION_DAYS = int(os.getenv("TOOL_CALL_LOG_RETENTION_DAYS", "180"))
+
+# 沙盒程式碼存檔（results/dynamic_code）保留天數；同一份程式碼被完成執行 ≥2 次者永遠保留（升格候選原料）
+DYNAMIC_CODE_RETENTION_DAYS = int(os.getenv("DYNAMIC_CODE_RETENTION_DAYS", "180"))
+
+# staging 容量軟限制（ExFAT 無 quota；staging→L3 需同一檔案系統，無法用獨立 volume 硬限制）
+_GIB = 1024 ** 3
+STAGING_MAX_BYTES_PER_UPLOAD = int(float(os.getenv("STAGING_MAX_GB_PER_UPLOAD", "100")) * _GIB)
+STAGING_MAX_BYTES_PER_ACTOR = int(float(os.getenv("STAGING_MAX_GB_PER_ACTOR", "200")) * _GIB)
+STAGING_MIN_FREE_BYTES = int(float(os.getenv("STAGING_MIN_FREE_GB", "100")) * _GIB)
 
 # ── 外部轉檔工具 ───────────────────────────────────────────
 # Bio-Formats bfconvert：libvips 不可用時的 NDPI→BigTIFF 降級工具（見 analysis/image_conversion.py）
@@ -240,3 +258,9 @@ SUMMARY_MAX_CHARS: int = 50
 # Clef host bridge: authenticated local shadow inference only.
 EP_CLEF_BRIDGE_URL = os.environ.get("EP_CLEF_BRIDGE_URL", "http://host.docker.internal:18764")
 EP_CLEF_TOKEN_PATH = Path(os.environ.get("EP_CLEF_TOKEN_PATH", "/data/locks/clef_shadow_token"))
+
+# Member-code host sandbox: disabled until native isolation and deployment acceptance.
+SANDBOX_ENABLED = os.getenv("SANDBOX_ENABLED", "false").lower() == "true"
+SANDBOX_MAX_CONCURRENT = max(1, min(2, int(os.getenv("SANDBOX_MAX_CONCURRENT", "2"))))
+SANDBOX_JOB_ROOT = Path(os.getenv("SANDBOX_JOB_ROOT", str(Path.home() / "ep_sandbox_jobs")))
+SANDBOX_PYTHON = Path(os.getenv("SANDBOX_PYTHON", str(Path.home() / ".venvs/ep-member-sandbox/bin/python")))

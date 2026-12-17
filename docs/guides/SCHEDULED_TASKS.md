@@ -36,6 +36,19 @@ launchctl load ~/Library/LaunchAgents/com.hermes.backup.plist
 
 See `docs/launchd/` for plist templates for all six tasks.
 
+## Tool Call Log Retention
+
+`scheduler/cleanup_tool_call_log.py` removes `tool_call_log` rows older than
+`TOOL_CALL_LOG_RETENTION_DAYS` (default 180, about half a year). Deletion is irreversible, so the
+script only previews unless `--apply` is passed, and it refuses windows shorter
+than 7 days. It touches no other table. No launchd template is provided yet;
+run it by hand or add your own schedule after reviewing the preview.
+
+```bash
+.venv/bin/python scheduler/cleanup_tool_call_log.py            # preview
+.venv/bin/python scheduler/cleanup_tool_call_log.py --apply    # delete
+```
+
 ## Running Manually
 
 Each script can be invoked directly at any time:

@@ -416,28 +416,46 @@ def _exec_bio_register_external_mcseg_result(args: dict) -> str:
 
 def _exec_bio_register_external_analysis_result(args: dict) -> str:
     """登記在 EP 外部完成的任意類型分析結果（不限 mcseg，不重新運算）。"""
+    lineage = None
+    result = None
     try:
         from analysis.external_import import register_external_analysis_result
+        from server.auth import current_identity
+        from server.identity import Role
 
+        from analysis.revision_tracking import reserve, bind, failed
+        lineage = reserve(args, current_identity(), "external")
+        params = {**(args.get("params") or {}), "revision_tracking": lineage}
         result = register_external_analysis_result(
             sample_id=args["sample_id"],
             analysis_type=args["analysis_type"],
             result_path=args["result_path"],
             summary=args["summary"],
-            params=args.get("params") or {},
-            requested_by=args.get("requested_by", "agent"),
+            params=params,
+            requested_by=current_identity().user_id,
             artifact_paths=args.get("artifact_paths") or [],
             supersedes_analysis_id=args.get("supersedes_analysis_id"),
+            code=args.get("code"),
+            code_paths=args.get("code_paths"),
+            code_reason=args.get("code_reason"),
+            # Members must say how the result was produced; admins may skip (e.g. manual recovery).
+            require_code=current_identity().role is not Role.ADMIN,
         )
+        bind(lineage["revision_id"], result["analysis_id"])
         return (
+            f"task_id: {lineage['task_id']}\nrevision_id: {lineage['revision_id']}\n"
             f"bio_register_external_analysis_result 完成。\n"
             f"analysis_id: {result['analysis_id']}\n"
             f"artifact_ids: {result['artifact_ids']}"
         )
     except Exception as e:
+        if lineage and result is None:
+            failed(lineage["revision_id"], e)
+        if result is not None:
+            return f"analysis_id: {result['analysis_id']}; revision_id: {lineage['revision_id']}; UNKNOWN_UNBOUND tracking; registered, do not repeat"
         import traceback
 
-        return f"bio_register_external_analysis_result 失敗：{e}\n{traceback.format_exc()[-2000:]}"
+        return f"bio_register_external_analysis_result 失敗：{e}; tracking={lineage}\n{traceback.format_exc()[-2000:]}"
 
 
 def _exec_bio_run_geneset_score(args: dict) -> str:
@@ -496,6 +514,44 @@ def _exec_bio_compute_spatial_nn_distance(args: dict) -> str:
         import traceback
 
         return f"bio_compute_spatial_nn_distance 失敗：{e}\n{traceback.format_exc()[-2000:]}"
+
+
+def _exec_bio_compute_neighborhood_enrichment(args: dict) -> str:
+    """Squidpy 鄰域富集（permutation z-score）。"""
+    try:
+        from analysis.sc_spatial_tools import compute_neighborhood_enrichment
+
+        result = compute_neighborhood_enrichment(
+            sample_id=args["sample_id"],
+            h5ad_path=args["h5ad_path"],
+            cluster_key=args["cluster_key"],
+            out_dir=args["out_dir"],
+            graph=args["graph"],
+            library_key=args.get("library_key"),
+            single_library_confirmed=bool(args.get("single_library_confirmed", False)),
+            n_perms=int(args.get("n_perms", 1000)),
+            seed=int(args.get("seed", 0)),
+            spatial_key=args.get("spatial_key", "spatial"),
+            coordinate_unit=args.get("coordinate_unit", ""),
+            cell_filter=args.get("cell_filter"),
+            requested_by=args.get("requested_by", "agent"),
+        )
+        return (
+            f"bio_compute_neighborhood_enrichment 完成。\n"
+            f"analysis_id: {result['analysis_id']}\n"
+            f"細胞數: {result['n_cells']:,}　鄰域邊數: {result['n_edges']:,}　"
+            f"孤立細胞: {result['isolated_cells']:,}　跨 library 邊: {result['cross_library_edges']}\n"
+            f"類別順序: {result['category_order']}\n"
+            f"squidpy: {result['squidpy_version']}\n"
+            f"輸出: {result['out_csv']}\n"
+            f"provenance: {result['out_provenance_json']}\n"
+            f"⚠️ z-score 不是 p-value，鄰近富集也不是細胞通訊或因果證據。"
+            f"{result['figure_md']}"
+        )
+    except Exception as e:
+        import traceback
+
+        return f"bio_compute_neighborhood_enrichment 失敗：{e}\n{traceback.format_exc()[-2000:]}"
 
 
 def _exec_bio_run_sc_clustering(args: dict) -> str:

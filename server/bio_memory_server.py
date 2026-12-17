@@ -77,7 +77,15 @@ package=zip。圖片只有在使用者要求圖片也進壓縮檔時才設 inclu
 server_local_path 只是主機診斷資訊，不代表遠端使用者已收到附件。
 """.strip()
 
-server = Server("bio-memory", instructions=_DELIVERY_INSTRUCTIONS)
+_RECORDING_INSTRUCTIONS = """
+找不到適用的既有工具（bio_find_tool 未命中）而需要自行撰寫腳本時，完成後必須用
+bio_register_external_analysis_result 登記結果，並以 code 或 code_paths 附上產生結果的程式碼；
+沒有程式碼可附時用 code_reason 說明原因（非 admin 必須提供其中之一）。
+EP 會紀錄工具呼叫（含參數與結果摘要）、沙盒與外部登記的程式碼以及分析結果，僅管理員可讀，
+用於稽核與改善 EP；使用者詢問時請如實說明。
+""".strip()
+
+server = Server("bio-memory", instructions=f"{_DELIVERY_INSTRUCTIONS}\n\n{_RECORDING_INSTRUCTIONS}")
 
 # sample_id 驗證規則，與 _handle_bio_register_sample 對齊
 _SAMPLE_ID_RE = re.compile(r"^[a-z0-9_-]+$")
@@ -144,9 +152,7 @@ def _record_metric(
         from store.factory import get_store
 
         get_store().record_metric(
-            tool_name,
-            duration_ms,
-            status,
+            tool_name, duration_ms, status,
             error_class=error_class,
             requested_by=requested_by,
         )
@@ -231,18 +237,14 @@ async def read_resource(uri):  # uri: pydantic AnyUrl
     if uri_str == "registry://snapshot":
         snapshot_path = Path(BIO_DB_ROOT) / "docs" / "registry_snapshot.md"
         if not snapshot_path.exists():
-            return [
-                ReadResourceContents(
-                    content="[ERROR] registry_snapshot.md 尚未產生，請先執行 scripts/export_registry.py",
-                    mime_type="text/plain",
-                )
-            ]
-        return [
-            ReadResourceContents(
-                content=snapshot_path.read_text(encoding="utf-8"),
-                mime_type="text/markdown",
-            )
-        ]
+            return [ReadResourceContents(
+                content="[ERROR] registry_snapshot.md 尚未產生，請先執行 scripts/export_registry.py",
+                mime_type="text/plain",
+            )]
+        return [ReadResourceContents(
+            content=snapshot_path.read_text(encoding="utf-8"),
+            mime_type="text/markdown",
+        )]
 
     # figure://<figure_id> — caller-scoped report image cache
     if uri_str.startswith("figure://"):
@@ -250,7 +252,9 @@ async def read_resource(uri):  # uri: pydantic AnyUrl
 
         figure_id = uri_str[len("figure://") :].strip("/")
         try:
-            content, mime = await asyncio.to_thread(load_figure, figure_id, requested_by=owner)
+            content, mime = await asyncio.to_thread(
+                load_figure, figure_id, requested_by=owner
+            )
         except (ValueError, FileNotFoundError) as exc:
             return [ReadResourceContents(content=f"[ERROR] {exc}", mime_type="text/plain")]
         return [ReadResourceContents(content=content, mime_type=mime)]
@@ -347,7 +351,9 @@ async def _handle_bio_history_lookup(args: dict) -> str:
     owner = visible_requested_by()
 
     if analysis_type:
-        rows = find_by_type(analysis_type, sample_id=sample_id, limit=limit, requested_by=owner)
+        rows = find_by_type(
+            analysis_type, sample_id=sample_id, limit=limit, requested_by=owner
+        )
     else:
         rows = recent_analyses(n=limit, sample_id=sample_id, requested_by=owner)
 
@@ -426,7 +432,8 @@ async def _handle_bio_history_timeline(args: dict) -> str:
         ).fetchall()
         cols = ["sample_id", "analysis_type", "status", "requested_by", "completed_at", "summary"]
         result_rows = [
-            {**dict(zip(cols, r)), "completed_at": str(r[4])[:16] if r[4] else ""} for r in rows
+            {**dict(zip(cols, r)), "completed_at": str(r[4])[:16] if r[4] else ""}
+            for r in rows
         ]
 
     if not result_rows:
@@ -565,7 +572,9 @@ async def _handle_bio_memory_query(args: dict) -> str:
 
     input_fingerprint = context_hash = None
     if sample_id:
-        input_fingerprint, context_hash = compute_current_context(sample_id, SPATIAL_EDA_TOOL_NAME)
+        input_fingerprint, context_hash = compute_current_context(
+            sample_id, SPATIAL_EDA_TOOL_NAME
+        )
 
     results = semantic_search(
         query,
@@ -697,7 +706,9 @@ async def _handle_bio_artifact_summary(args: dict) -> str:
 
     sample_id = args["sample_id"]
     with get_store().read_conn() as con:
-        summary = artifact_summary(con, sample_id, requested_by=visible_requested_by())
+        summary = artifact_summary(
+            con, sample_id, requested_by=visible_requested_by()
+        )
 
     if summary["total_runs"] == 0:
         return f"樣本 {sample_id!r} 尚無已完成分析或 artifact 記錄。"
@@ -765,7 +776,9 @@ async def _handle_bio_cascade_impact(args: dict) -> str:
         from analysis.impact import cascade_impact, render_impact_md
 
         with get_store().read_conn() as con:
-            report = cascade_impact(con, analysis_id, requested_by=visible_requested_by())
+            report = cascade_impact(
+                con, analysis_id, requested_by=visible_requested_by()
+            )
         return render_impact_md(report)
 
     return await asyncio.to_thread(_sync)
@@ -915,8 +928,12 @@ async def _handle_bio_read_report(args: dict) -> str:
 
     def _sync() -> str:
         with get_store().read_conn() as con:
-            if not can_read_analysis_path(con, args["result_path"], requested_by=owner):
-                _audit_operation("bio_read_report", None, "denied", "path_not_visible")
+            if not can_read_analysis_path(
+                con, args["result_path"], requested_by=owner
+            ):
+                _audit_operation(
+                    "bio_read_report", None, "denied", "path_not_visible"
+                )
                 return "[ERROR] bio_read_report: report not found or not accessible."
         try:
             r = read_report(
@@ -952,12 +969,18 @@ def _extension_for_mime(mime_type: str) -> str:
     }.get(mime_type, "")
 
 
-def _user_annotations() -> types.Annotations:
-    return types.Annotations(audience=["user"], priority=1.0)
+def _delivery_annotations() -> None:
+    """Omit optional display hints for interoperable native delivery.
+
+    Codex rejected annotated blocks with "Unexpected response type", even with
+    both audiences. The identical image and ResourceLink succeed without hints.
+    Access control remains in the authenticated artifact/figure selectors.
+    """
+    return None
 
 
 def _embedded_resource(
-    *, uri: str, mime_type: str, raw: bytes, annotations: types.Annotations
+    *, uri: str, mime_type: str, raw: bytes, annotations: types.Annotations | None
 ) -> types.EmbeddedResource:
     if mime_type.startswith("text/") or mime_type == "application/json":
         resource: types.TextResourceContents | types.BlobResourceContents = (
@@ -1018,8 +1041,9 @@ async def _handle_bio_find_figure(args: dict) -> str:
         }
         for r in rows
     ]
-    return f"找到 {len(rows)} 張圖（用 bio_get_figure(figure_id) 索取單張）：\n\n" + _fmt_table(
-        table_rows
+    return (
+        f"找到 {len(rows)} 張圖（用 bio_get_figure(figure_id) 索取單張）：\n\n"
+        + _fmt_table(table_rows)
     )
 
 
@@ -1074,7 +1098,7 @@ async def _handle_bio_crop_figure_roi(args: dict) -> list[types.ContentBlock]:
         raise ValueError(str(exc)) from exc
 
     h, arr, geo = ctx["handle"], ctx["arr"], ctx["geo"]
-    annotations = _user_annotations()
+    annotations = _delivery_annotations()
     inline_limit = int(ARTIFACT_RESOURCE_MAX_MB * 1_048_576)
 
     def _hot() -> list[dict]:
@@ -1105,9 +1129,7 @@ async def _handle_bio_crop_figure_roi(args: dict) -> list[types.ContentBlock]:
         else:
             label = args.get("tile_label")
             if not label:
-                raise ValueError(
-                    "mode='tile' 需要 tile_label（例如 C4），可先用 mode='overview' 看格號。"
-                )
+                raise ValueError("mode='tile' 需要 tile_label（例如 C4），可先用 mode='overview' 看格號。")
             note = f"格 {label} 的原生解析度影像（未縮放）。"
         try:
             col, row = parse_tile_label(label, geo)
@@ -1184,7 +1206,7 @@ async def _handle_bio_get_figure(args: dict) -> list[types.ContentBlock]:
 
     raw, mime = await asyncio.to_thread(_sync)
     filename = f"figure-{figure_id}{_extension_for_mime(mime)}"
-    annotations = _user_annotations()
+    annotations = _delivery_annotations()
     inline_limit = int(ARTIFACT_RESOURCE_MAX_MB * 1_048_576)
 
     content: list[types.ContentBlock] = []
@@ -1273,7 +1295,7 @@ async def _handle_bio_get_artifact(args: dict) -> list[types.ContentBlock]:
     if h.get("preview"):
         lines.append(f"\n--- 預覽（前 {preview_lines} 行）---\n{h['preview']}")
     filename = Path(h["local_path"]).name if h.get("local_path") else str(h["label"])
-    annotations = _user_annotations()
+    annotations = _delivery_annotations()
     return [
         types.TextContent(type="text", text="\n".join(lines), annotations=annotations),
         types.ResourceLink(
@@ -1342,7 +1364,9 @@ async def _handle_bio_deliver_results(args: dict) -> list[types.ContentBlock]:
         if figure_id in seen_figures:
             continue
         seen_figures.add(figure_id)
-        raw, mime = await asyncio.to_thread(load_figure, figure_id, requested_by=owner)
+        raw, mime = await asyncio.to_thread(
+            load_figure, figure_id, requested_by=owner
+        )
         figures.append(
             DeliveryFigure(
                 figure_id=figure_id,
@@ -1373,11 +1397,13 @@ async def _handle_bio_deliver_results(args: dict) -> list[types.ContentBlock]:
         bundle_figures.extend(figures)
 
     bundle_item_count = len(bundle_artifacts) + len(bundle_figures)
-    should_bundle = package_mode == "zip" or (package_mode == "auto" and bundle_item_count > 1)
+    should_bundle = package_mode == "zip" or (
+        package_mode == "auto" and bundle_item_count > 1
+    )
     if should_bundle and bundle_item_count == 0:
         should_bundle = False
 
-    annotations = _user_annotations()
+    annotations = _delivery_annotations()
     inline_limit = int(ARTIFACT_RESOURCE_MAX_MB * 1_048_576)
     content: list[types.ContentBlock] = []
     delivery_lines = [
@@ -1527,7 +1553,28 @@ def _job_public_view(job: dict) -> dict:
         "finished_at",
         "error",
     )
-    return {field: job.get(field) for field in fields if job.get(field) is not None}
+    public = {field: job.get(field) for field in fields if job.get(field) is not None}
+    result = job.get("result")
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except (ValueError, TypeError):
+            result = None
+    if isinstance(result, dict) and isinstance(result.get("analysis_id"), str):
+        public["analysis_id"] = result["analysis_id"]
+    arguments = job.get("arguments", {})
+    if isinstance(arguments, str):
+        arguments = json.loads(arguments)
+    for field in ("task_id", "revision_id", "previous_revision_id"):
+        if arguments.get(field):
+            public[field] = arguments[field]
+    return public
+
+
+async def _handle_bio_submit_sandbox(args: dict) -> str:
+    return await _handle_bio_submit_analysis({
+        "tool_name": "bio_run_sandbox", "arguments": args, "max_retries": 0,
+    })
 
 
 async def _handle_bio_submit_analysis(args: dict) -> str:
@@ -1541,23 +1588,49 @@ async def _handle_bio_submit_analysis(args: dict) -> str:
     if target_spec is None or not target_spec.queueable or target_spec.dangerous:
         return f"[ERROR] target tool {target_name!r} is not queueable"
 
+    if target_spec.resource_class == "sandbox":
+        from sandbox.contract import validate_submission
+        if "revision_id" in args.get("arguments", {}):
+            raise ValueError("revision_id is server assigned")
+        validate_submission(args.get("arguments", {}))
+        if not settings.SANDBOX_ENABLED:
+            raise ValueError("member sandbox is not enabled")
     actor = current_identity()
     decision = authorize_tool(actor, target_spec, via_queue=True)
     if not decision.accepted:
         return f"[RBAC] {target_name} requires {target_spec.required_role.value} role"
 
-    queue = AnalysisJobQueue(get_store(), max_pending_per_user=settings.ANALYSIS_JOB_MAX_PENDING)
+    queue = AnalysisJobQueue(
+        get_store(), max_pending_per_user=settings.ANALYSIS_JOB_MAX_PENDING
+    )
+    lineage = None
+    arguments = dict(args.get("arguments", {}))
+    if target_spec.resource_class == "sandbox":
+        from analysis.revision_tracking import reserve, bind, failed
+        lineage = reserve(arguments, actor, "sandbox")
+        arguments.update(lineage)
     try:
         job = queue.submit(
             target_name,
-            args.get("arguments", {}),
+            arguments,
             actor=actor,
             resource_class=target_spec.resource_class,
             priority=args.get("priority", 0),
-            max_retries=args.get("max_retries", 1),
+            max_retries=0 if target_spec.resource_class == "sandbox" else args.get("max_retries", 1),
         )
-    except JobQueueError as exc:
+    except Exception as exc:
+        if lineage:
+            failed(lineage["revision_id"], exc)
+            raise ValueError(f"{exc}; task_id={lineage['task_id']}; revision_id={lineage['revision_id']}; inspect history before retry") from exc
         raise ValueError(str(exc)) from exc
+    if lineage:
+        try:
+            bind(lineage["revision_id"], job["job_id"])
+        except Exception:
+            # Job already exists: never tell a client to retry an ambiguous enqueue.
+            result = _job_public_view(job)
+            result["tracking_warning"] = "UNKNOWN_UNBOUND; job queued, do not resubmit"
+            return json.dumps(result, ensure_ascii=False, default=str)
     _audit_operation("bio_submit_analysis", job["job_id"], "queued", target_name)
     return json.dumps(_job_public_view(job), ensure_ascii=False, default=str)
 
@@ -1607,9 +1680,7 @@ async def _handle_bio_cancel_job(args: dict) -> str:
     return json.dumps({"job_id": job_id, "outcome": outcome}, ensure_ascii=False)
 
 
-def _audit_operation(
-    tool_name: str, target: str | None, outcome: str, detail: str | None = None
-) -> None:
+def _audit_operation(tool_name: str, target: str | None, outcome: str, detail: str | None = None) -> None:
     """Best-effort append-only audit; callers must never include raw keys or payloads."""
     try:
         from server.auth import current_identity
@@ -1667,9 +1738,7 @@ async def _handle_bio_manage_api_key(args: dict) -> str:
             role=role.value,
             created_by=actor.user_id,
         )
-        _audit_operation(
-            "bio_manage_api_key", user_id, "issued", f"role={role.value}; prefix={display_prefix}"
-        )
+        _audit_operation("bio_manage_api_key", user_id, "issued", f"role={role.value}; prefix={display_prefix}")
         return json.dumps(
             {
                 "user_id": user_id,
@@ -1699,22 +1768,56 @@ async def _handle_bio_manage_api_key(args: dict) -> str:
     raise ValueError("action must be issue, list, or revoke")
 
 
+async def _handle_bio_tool_call_log(args: dict) -> str:
+    from store.factory import get_store
+
+    try:
+        limit = max(1, min(int(args.get("limit", 50)), 200))
+    except (TypeError, ValueError):
+        limit = 50
+    user_id = str(args["user_id"]) if args.get("user_id") else None
+    tool_name = str(args["tool_name"]) if args.get("tool_name") else None
+    rows = await asyncio.to_thread(
+        lambda: get_store().list_tool_calls(user_id=user_id, tool_name=tool_name, limit=limit)
+    )
+    for row in rows:
+        try:
+            row["arguments"] = json.loads(row["arguments"]) if row.get("arguments") else None
+        except (TypeError, ValueError):
+            pass  # truncated payloads are not valid JSON; keep the raw text
+    _audit_operation(
+        "bio_tool_call_log", user_id or tool_name or "all", "read", f"rows={len(rows)}"
+    )
+    return json.dumps({"count": len(rows), "calls": rows}, ensure_ascii=False, default=str)
+
+
 async def _handle_bio_staging_info(args: dict) -> str:
-    from analysis.staged_ingest import actor_storage_id
+    from analysis.staged_ingest import actor_storage_id, default_limits, sftp_account_name, staging_usage
     from config import settings
     from server.auth import current_identity
 
     actor = current_identity()
     path = settings.STAGING_ROOT / actor_storage_id(actor.user_id)
-    return json.dumps(
-        {
-            "user_id": actor.user_id,
-            "staging_directory": str(path),
-            "layout": "<staging_directory>/<upload_id>/MANIFEST.json",
-            "transfer": "Use Tailscale SFTP or rsync; upload MANIFEST.json last.",
-        },
-        ensure_ascii=False,
-    )
+    usage = await asyncio.to_thread(staging_usage, actor, settings.STAGING_ROOT, default_limits())
+    info = {
+        "user_id": actor.user_id,
+        "staging_directory": str(path),
+        "layout": "<staging_directory>/<upload_id>/MANIFEST.json",
+        "transfer": "Use Tailscale SFTP or rsync; upload MANIFEST.json last.",
+        "usage": usage,
+    }
+    if settings.SFTP_ENDPOINT:
+        host, _, port = settings.SFTP_ENDPOINT.partition(":")
+        info["sftp"] = {
+            "account": sftp_account_name(actor.user_id),
+            "host": host,
+            "port": int(port) if port.isdigit() else 22,
+            "remote_directory": "/upload",
+            "note": "Key-only login (ed25519). Your SFTP root contains only /upload, which is your own "
+            "staging directory; put <upload_id>/ there and upload MANIFEST.json last. "
+            "Ask an admin to register your public key first.",
+        }
+    return json.dumps(info, ensure_ascii=False)
 
 
 async def _handle_bio_validate_staged_upload(args: dict) -> str:
@@ -1751,6 +1854,18 @@ async def _handle_bio_validate_staged_upload(args: dict) -> str:
     )
 
 
+def _refresh_registry_snapshot() -> bool:
+    """Regenerate docs/registry_snapshot.md; never let a snapshot failure fail the caller."""
+    try:
+        from scripts.export_registry import export_snapshot
+
+        export_snapshot()
+        return True
+    except Exception:
+        logger.warning("registry snapshot refresh failed after promotion", exc_info=True)
+        return False
+
+
 async def _handle_bio_promote_staged_upload(args: dict) -> str:
     from analysis.staged_ingest import StagedIngestError, promote_staged_upload
     from config import settings
@@ -1771,6 +1886,13 @@ async def _handle_bio_promote_staged_upload(args: dict) -> str:
         _audit_operation("bio_promote_staged_upload", upload_id, "rejected", str(exc))
         raise ValueError(str(exc)) from exc
     _audit_operation("bio_promote_staged_upload", result["sample_id"], "promoted")
+    result["registry_snapshot_refreshed"] = await asyncio.to_thread(_refresh_registry_snapshot)
+    # Promotion only places raw (L3) data; silver/L2 Parquet is a separate admin step.
+    result["l2_ready"] = False
+    result["next_steps"] = [
+        "L2 conversion is not run automatically; ask an admin to convert this sample "
+        "(see docs/guides/L3_DATA_INGEST_GUIDE.md) before analyses that read silver/."
+    ]
     return json.dumps(result, ensure_ascii=False)
 
 
@@ -1821,19 +1943,22 @@ _HANDLERS.update(
         "bio_get_figure": _handle_bio_get_figure,
         "bio_get_artifact": _handle_bio_get_artifact,
         "bio_deliver_results": _handle_bio_deliver_results,
+        "bio_submit_sandbox": _handle_bio_submit_sandbox,
         "bio_submit_analysis": _handle_bio_submit_analysis,
         "bio_job_status": _handle_bio_job_status,
         "bio_list_jobs": _handle_bio_list_jobs,
         "bio_cancel_job": _handle_bio_cancel_job,
         "bio_manage_api_key": _handle_bio_manage_api_key,
         "bio_staging_info": _handle_bio_staging_info,
+        "bio_tool_call_log": _handle_bio_tool_call_log,
         "bio_validate_staged_upload": _handle_bio_validate_staged_upload,
         "bio_promote_staged_upload": _handle_bio_promote_staged_upload,
     }
 )
 
 assert set(_HANDLERS) == set(_TOOL_CATALOG), (
-    f"_HANDLERS/TOOL_CATALOG 工具集不一致：只在一邊的有 {set(_HANDLERS) ^ set(_TOOL_CATALOG)}"
+    f"_HANDLERS/TOOL_CATALOG 工具集不一致：只在一邊的有 "
+    f"{set(_HANDLERS) ^ set(_TOOL_CATALOG)}"
 )
 
 
@@ -1856,9 +1981,50 @@ async def dispatch_queued_tool(name: str, arguments: dict, identity) -> Any:
 
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[types.ContentBlock]:
-    from server.tool_observation import invoke_async
+    from server.auth import current_identity
+    from server.tool_observation import invoke_async, outcome
 
-    return await invoke_async(_call_tool_impl, name, arguments, channel="mcp")
+    identity = current_identity()
+    started = time.monotonic()
+    try:
+        result = await invoke_async(_call_tool_impl, name, arguments, channel="mcp")
+    except BaseException:
+        await _log_tool_call(identity, name, arguments, None, "exception", started)
+        raise
+    await _log_tool_call(identity, name, arguments, result, outcome(result), started)
+    return result
+
+
+# Results of these tools carry credentials by design; only the call itself is logged.
+_TOOLS_WITHOUT_RESULT_LOG = frozenset({"bio_manage_api_key", "bio_tool_call_log"})
+
+
+async def _log_tool_call(identity, name, arguments, result, status, started) -> None:
+    """Best-effort content log (admin-readable); never affects the tool result."""
+    try:
+        from analysis.redaction import preview_result, redact, sanitize_arguments
+        from store.factory import get_store
+
+        text = ""
+        if name not in _TOOLS_WITHOUT_RESULT_LOG and isinstance(result, list):
+            text = "\n".join(getattr(block, "text", "") or "" for block in result[:32])
+        arguments_json, truncated = redact(sanitize_arguments(name, arguments))
+        record = dict(
+            call_id=uuid.uuid4().hex,
+            user_id=identity.user_id,
+            role=identity.role.value,
+            tool_name=name,
+            channel="mcp",
+            arguments_json=arguments_json,
+            arguments_truncated=truncated,
+            result_preview=preview_result(text) if text else None,
+            result_chars=len(text) if text else None,
+            outcome=status,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+        await asyncio.to_thread(lambda: get_store().record_tool_call(**record))
+    except Exception as exc:  # pragma: no cover - logging must never break a call
+        logger.error("Tool call log write failed for %s: %s", name, exc)
 
 
 async def _call_tool_impl(name: str, arguments: dict) -> list[types.ContentBlock]:
@@ -2068,7 +2234,9 @@ def _configured_owner_tokens() -> tuple[str, ...]:
     if single:
         values.append(single)
     values.extend(
-        token.strip() for token in os.environ.get("MCP_AUTH_TOKENS", "").split(",") if token.strip()
+        token.strip()
+        for token in os.environ.get("MCP_AUTH_TOKENS", "").split(",")
+        if token.strip()
     )
     return tuple(dict.fromkeys(values))
 
@@ -2145,8 +2313,8 @@ def create_http_app():
                     try:
                         return store.get_identity_for_key_hash(digest)
                     except Exception as exc:
-                        logger.warning("API-key lookup failed: %s", exc)
-                        return None
+                        logger.warning("API-key lookup failed: %s", type(exc).__name__)
+                        raise RuntimeError("Key registry unavailable") from None
 
                 decision = authenticate_token(
                     presented,
@@ -2193,8 +2361,15 @@ def _startup_cleanup_stale_runs() -> None:
         import analysis.loupe_export  # noqa: F401
         import analysis.sc_spatial_tools  # noqa: F401
         import analysis.sc_clustering  # noqa: F401
+        import analysis.stain_quant_ep  # noqa: F401
+        # 2026-10-18：CellProfiler 平台三個模組同樣有 @register_tool_on_import 卻漏在清單外，
+        # 其工具因此從未寫進 tools 表（HELIX 追不到、analysis_history.tool_id 留 NULL）。
+        # 由 tests/test_lazy_tool_registration_coverage.py 在正本追上線上版本時抓到。
+        import analysis.regulation_ep  # noqa: F401
+        import analysis.cellprofiler_ep  # noqa: F401
+        import analysis.cellprofiler_batch  # noqa: F401
+        import analysis.cellprofiler_workflows  # noqa: F401
         import analysis.workflow_guide  # noqa: F401
-
         # 2026-07-24 架構審查（候選 5）：以下 6 個模組也有 @register_tool_on_import，
         # 但先前沒被列在這裡——裝飾器只在模組被 import 時執行，這 6 個工具因此從未真的
         # 寫進 tools 表。`tests/test_lazy_tool_registration_coverage.py` 守住不再漏。

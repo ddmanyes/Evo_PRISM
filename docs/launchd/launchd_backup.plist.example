@@ -23,7 +23,7 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/zhanqiru/.venvs/bioagent/bin/python</string>
+        <string>/Users/<user>/.venvs/bioagent/bin/python</string>
         <string>/Volumes/NO NAME/bio_DB/scheduler/backup_db.py</string>
     </array>
 
@@ -36,10 +36,10 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/backup.log</string>
+    <string>/Users/<user>/bio_db_backups/backup.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/backup_err.log</string>
+    <string>/Users/<user>/bio_db_backups/backup_err.log</string>
 
     <key>RunAtLoad</key>
     <false/>

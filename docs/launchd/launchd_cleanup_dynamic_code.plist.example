@@ -48,9 +48,9 @@
     <false/>
 
     <key>StandardOutPath</key>
-    <string>/Users/zhanqiru/Library/Logs/bioagent/cleanup_dynamic_code.log</string>
+    <string>/Users/<user>/Library/Logs/bioagent/cleanup_dynamic_code.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/zhanqiru/Library/Logs/bioagent/cleanup_dynamic_code_err.log</string>
+    <string>/Users/<user>/Library/Logs/bioagent/cleanup_dynamic_code_err.log</string>
 </dict>
 </plist>

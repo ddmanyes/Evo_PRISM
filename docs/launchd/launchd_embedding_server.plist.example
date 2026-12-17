@@ -27,9 +27,9 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/zhanqiru/llama.cpp/build/bin/llama-server</string>
+        <string>/Users/<user>/llama.cpp/build/bin/llama-server</string>
         <string>-m</string>
-        <string>/Users/zhanqiru/llama.cpp/models/bge-m3-Q8_0.gguf</string>
+        <string>/Users/<user>/llama.cpp/models/bge-m3-Q8_0.gguf</string>
         <string>--embedding</string>
         <string>--port</string>
         <string>8081</string>
@@ -48,9 +48,9 @@
     <true/>
 
     <key>StandardOutPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/embedding_server.log</string>
+    <string>/Users/<user>/bio_db_backups/embedding_server.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/zhanqiru/bio_db_backups/embedding_server_err.log</string>
+    <string>/Users/<user>/bio_db_backups/embedding_server_err.log</string>
 </dict>
 </plist>

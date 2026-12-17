@@ -99,6 +99,23 @@ def _bootstrap(con: duckdb.DuckDBPyConnection, *, read_only: bool = False) -> No
             pass
 
 
+def _connect_with_config_wait(path: str, *, read_only: bool = False):
+    """Wait only for transient connection-configuration conflicts, before any SQL.
+
+    Legacy readers do not all take the store application lock. Their short-lived
+    read-only handles can overlap a store write. Never retry SQL or transactions.
+    """
+    deadline = time.monotonic() + 2.0
+    while True:
+        try:
+            return duckdb.connect(path, read_only=read_only)
+        except duckdb.ConnectionException as exc:
+            if ("different configuration than existing connections" not in str(exc)
+                    or time.monotonic() >= deadline):
+                raise
+            time.sleep(0.025)
+
+
 class DuckDBStore:
     """RegistryStore backed by a local DuckDB file."""
 
@@ -122,7 +139,7 @@ class DuckDBStore:
     @contextlib.contextmanager
     def write_conn(self) -> Iterator[duckdb.DuckDBPyConnection]:
         with self._file_lock:
-            con = duckdb.connect(self._path)
+            con = _connect_with_config_wait(self._path)
             _bootstrap(con)
             try:
                 yield con
@@ -136,7 +153,7 @@ class DuckDBStore:
     @contextlib.contextmanager
     def read_conn(self) -> Iterator[duckdb.DuckDBPyConnection]:
         with self._file_lock:
-            con = duckdb.connect(self._path, read_only=True)
+            con = _connect_with_config_wait(self._path, read_only=True)
             _bootstrap(con, read_only=True)
             try:
                 yield con
@@ -683,6 +700,78 @@ class DuckDBStore:
                 [user_id, Role(role).value, tool_name, target, outcome, detail],
             )
 
+    def record_tool_call(
+        self,
+        *,
+        call_id: str,
+        user_id: str,
+        role: str,
+        tool_name: str,
+        channel: str,
+        arguments_json: str | None,
+        arguments_truncated: bool,
+        result_preview: str | None,
+        result_chars: int | None,
+        outcome: str,
+        duration_ms: int | None,
+    ) -> None:
+        with self.write_conn() as con:
+            con.execute(
+                """
+                INSERT INTO tool_call_log
+                    (call_id, user_id, role, tool_name, channel, arguments,
+                     arguments_truncated, result_preview, result_chars, outcome, duration_ms)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [call_id, user_id, Role(role).value, tool_name, channel, arguments_json,
+                 arguments_truncated, result_preview, result_chars, outcome, duration_ms],
+            )
+
+    def list_tool_calls(
+        self,
+        *,
+        user_id: str | None = None,
+        tool_name: str | None = None,
+        limit: int = 100,
+    ) -> list[dict]:
+        clauses, params = [], []
+        if user_id:
+            clauses.append("user_id = ?")
+            params.append(user_id)
+        if tool_name:
+            clauses.append("tool_name = ?")
+            params.append(tool_name)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.read_conn() as con:
+            rows = con.execute(
+                f"""
+                SELECT call_id, occurred_at, user_id, role, tool_name, channel, arguments,
+                       arguments_truncated, result_preview, result_chars, outcome, duration_ms
+                FROM tool_call_log {where}
+                ORDER BY occurred_at DESC, call_id
+                LIMIT ?
+                """,
+                [*params, int(limit)],
+            ).fetchall()
+        columns = ["call_id", "occurred_at", "user_id", "role", "tool_name", "channel", "arguments", "arguments_truncated", "result_preview", "result_chars", "outcome", "duration_ms"]
+        return [dict(zip(columns, row)) for row in rows]
+
+    def count_tool_calls_before(self, days: int) -> int:
+        with self.read_conn() as con:
+            row = con.execute(
+                "SELECT COUNT(*) FROM tool_call_log WHERE occurred_at < now() - to_days(CAST(? AS INTEGER))",
+                [int(days)],
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+    def delete_tool_calls_before(self, days: int) -> int:
+        with self.write_conn() as con:
+            rows = con.execute(
+                "DELETE FROM tool_call_log WHERE occurred_at < now() - to_days(CAST(? AS INTEGER)) RETURNING call_id",
+                [int(days)],
+            ).fetchall()
+        return len(rows)
+
     # ------------------------------------------------------------------
     # Durable analysis jobs
     # ------------------------------------------------------------------
@@ -756,6 +845,22 @@ class DuckDBStore:
     def claim_next_job(
         self, worker_id: str, resource_class: str, lease_seconds: int
     ) -> dict | None:
+        from config import settings
+
+        # Sandbox claims are serialized by the DuckDB writer lock / PG table lock.
+        sandbox_filter = ""
+        if resource_class == "sandbox":
+            sandbox_filter = f"""
+                AND NOT EXISTS (
+                    SELECT 1 FROM analysis_jobs AS active
+                    WHERE active.resource_class = 'sandbox' AND active.status = 'running'
+                      AND active.lease_expires_at > now()
+                      AND active.requested_by = candidate_job.requested_by
+                )
+                AND (SELECT count(*) FROM analysis_jobs AS active
+                     WHERE active.resource_class = 'sandbox' AND active.status = 'running'
+                       AND active.lease_expires_at > now()) < {int(settings.SANDBOX_MAX_CONCURRENT)}
+            """
         columns = ", ".join(_JOB_COLUMNS)
         with self.write_conn() as con:
             con.execute("BEGIN TRANSACTION")
@@ -763,16 +868,18 @@ class DuckDBStore:
                 con.execute(
                     """
                     UPDATE analysis_jobs
-                    SET status = 'failed', completed_at = now(),
-                        error = 'worker lease expired after maximum retries'
+                    SET status = CASE WHEN cancel_requested THEN 'canceled' ELSE 'failed' END,
+                        completed_at = now(), lease_owner = NULL, lease_expires_at = NULL,
+                        result = NULL, error = CASE WHEN NOT cancel_requested THEN
+                            'worker lease expired after maximum retries' END
                     WHERE status = 'running'
                       AND lease_expires_at <= now()
-                      AND retry_count >= max_retries
+                      AND (cancel_requested OR retry_count >= max_retries)
                     """
                 )
                 candidate = con.execute(
-                    """
-                    SELECT job_id FROM analysis_jobs
+                    f"""
+                    SELECT job_id FROM analysis_jobs AS candidate_job
                     WHERE resource_class = ?
                       AND cancel_requested = FALSE
                       AND (
@@ -780,6 +887,7 @@ class DuckDBStore:
                         OR (status = 'running' AND lease_expires_at <= now()
                             AND retry_count < max_retries)
                       )
+                    {sandbox_filter}
                     ORDER BY priority DESC, created_at
                     LIMIT 1
                     """,
@@ -820,6 +928,7 @@ class DuckDBStore:
                 SET heartbeat_at = now(),
                     lease_expires_at = now() + (? * INTERVAL '1 second')
                 WHERE job_id = ? AND status = 'running' AND lease_owner = ?
+                  AND lease_expires_at > now()
                   AND cancel_requested = FALSE
                 RETURNING job_id
                 """,
@@ -842,9 +951,13 @@ class DuckDBStore:
             rows = con.execute(
                 """
                 UPDATE analysis_jobs
-                SET status = ?, result = ?, error = ?, completed_at = now(),
+                SET status = CASE WHEN cancel_requested THEN 'canceled' ELSE ? END,
+                    result = CASE WHEN cancel_requested THEN NULL ELSE ? END,
+                    error = CASE WHEN cancel_requested THEN NULL ELSE ? END,
+                    completed_at = now(),
                     lease_owner = NULL, lease_expires_at = NULL, heartbeat_at = now()
                 WHERE job_id = ? AND status = 'running' AND lease_owner = ?
+                  AND lease_expires_at > now()
                 RETURNING job_id
                 """,
                 [status, result_json, error, job_id, worker_id],

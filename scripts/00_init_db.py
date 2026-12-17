@@ -246,12 +246,38 @@ def init_db(db_path: "Path | duckdb.DuckDBPyConnection" = DB_PATH) -> duckdb.Duc
     print("Table: access_audit_log — OK")
 
     con.execute("""
+        CREATE TABLE IF NOT EXISTS tool_call_log (
+            call_id              VARCHAR PRIMARY KEY,
+            occurred_at          TIMESTAMP NOT NULL DEFAULT now(),
+            user_id              VARCHAR NOT NULL,
+            role                 VARCHAR NOT NULL,
+            tool_name            VARCHAR NOT NULL,
+            channel              VARCHAR NOT NULL,
+            arguments            VARCHAR,
+            arguments_truncated  BOOLEAN NOT NULL DEFAULT FALSE,
+            result_preview       VARCHAR,
+            result_chars         INTEGER,
+            outcome              VARCHAR NOT NULL,
+            duration_ms          INTEGER
+        )
+    """)
+    con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_tool_call_user_time
+        ON tool_call_log(user_id, occurred_at)
+    """)
+    con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_tool_call_tool_time
+        ON tool_call_log(tool_name, occurred_at)
+    """)
+    print("Table: tool_call_log — OK")
+
+    con.execute("""
         CREATE TABLE IF NOT EXISTS analysis_jobs (
             job_id            VARCHAR PRIMARY KEY,
             tool_name         VARCHAR NOT NULL,
             arguments         JSON NOT NULL,
             requested_by      VARCHAR NOT NULL,
-            resource_class    VARCHAR NOT NULL CHECK (resource_class IN ('cpu', 'gpu')),
+            resource_class    VARCHAR NOT NULL CHECK (resource_class IN ('cpu', 'gpu', 'sandbox')),
             priority          INTEGER NOT NULL DEFAULT 0,
             status            VARCHAR NOT NULL DEFAULT 'queued'
                               CHECK (status IN ('queued', 'running', 'succeeded', 'failed', 'canceled')),

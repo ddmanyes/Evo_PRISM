@@ -16,7 +16,7 @@ set -uo pipefail
 CONTAINER="${ER_PG_CONTAINER:-sb-pg}"
 DATABASES="${ER_PG_DATABASES:-evo_prism}"
 KEEP="${ER_BACKUP_KEEP:-14}"
-DEFAULT_DIR="/Users/zhanqiru/Library/CloudStorage/GoogleDrive-u9013039@gmail.com/我的雲端硬碟/PJ_save/backups/evo-prism-pg"
+DEFAULT_DIR="${EP_PG_BACKUP_DIR:-$HOME/evo_prism_backups}"
 BACKUP_DIR="${ER_BACKUP_DIR:-$DEFAULT_DIR}"
 
 DOCKER="${DOCKER_BIN:-/usr/local/bin/docker}"

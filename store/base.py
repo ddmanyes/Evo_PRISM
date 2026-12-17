@@ -337,6 +337,42 @@ class RegistryStore(Protocol):
         """Append one security-relevant operation without storing secrets."""
         ...
 
+    def record_tool_call(
+        self,
+        *,
+        call_id: str,
+        user_id: str,
+        role: str,
+        tool_name: str,
+        channel: str,
+        arguments_json: str | None,
+        arguments_truncated: bool,
+        result_preview: str | None,
+        result_chars: int | None,
+        outcome: str,
+        duration_ms: int | None,
+    ) -> None:
+        """Append one redacted, size-capped record of a tool call."""
+        ...
+
+    def list_tool_calls(
+        self,
+        *,
+        user_id: str | None = None,
+        tool_name: str | None = None,
+        limit: int = 100,
+    ) -> list[dict]:
+        """Newest-first tool call records; callers must restrict this to admins."""
+        ...
+
+    def count_tool_calls_before(self, days: int) -> int:
+        """Number of tool call records older than ``days`` days."""
+        ...
+
+    def delete_tool_calls_before(self, days: int) -> int:
+        """Delete tool call records older than ``days`` days; returns how many."""
+        ...
+
     # ------------------------------------------------------------------
     # Durable analysis jobs
     # ------------------------------------------------------------------

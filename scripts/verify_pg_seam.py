@@ -8,13 +8,13 @@ the Postgres backend ignores), so this harness seeds the sample through the
 store itself and asserts against Postgres directly.
 
 Provision a throwaway test DB first (once):
-  docker exec sb-pg psql -U postgres -c "CREATE ROLE er_rw LOGIN PASSWORD 'er_rw_pass';"
+  docker exec sb-pg psql -U postgres -c "CREATE ROLE er_rw LOGIN PASSWORD '<password>';"
   docker exec sb-pg psql -U postgres -c "CREATE DATABASE evo_prism_test OWNER er_rw;"
   docker exec sb-pg psql -U postgres -d evo_prism_test -c "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgcrypto;"
   docker exec -i sb-pg psql -U er_rw -d evo_prism_test < scripts/pg_schema.sql
 
 Then run:
-  ER_DB_BACKEND=postgres ER_PG_DSN=postgresql://er_rw:er_rw_pass@127.0.0.1:5432/evo_prism_test \
+  ER_DB_BACKEND=postgres ER_PG_DSN=postgresql://er_rw:<password>@127.0.0.1:5432/evo_prism_test \
       .venv/bin/python scripts/verify_pg_seam.py
 """
 import os

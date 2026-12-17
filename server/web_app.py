@@ -195,8 +195,8 @@ async def _authenticate_record_api(request: Request, call_next):
             try:
                 return store.get_identity_for_key_hash(digest)
             except Exception as exc:
-                logger.warning("Web API key lookup failed: %s", exc)
-                return None
+                logger.warning("Web API key lookup failed: %s", type(exc).__name__)
+                raise RuntimeError("Key registry unavailable") from None
 
         decision = authenticate_token(
             presented or None,
@@ -1563,3 +1563,28 @@ if __name__ == "__main__":
 
     _host = os.getenv("WEB_APP_HOST", "127.0.0.1")
     uvicorn.run("server.web_app:app", host=_host, port=8000, reload=False, log_level="info")
+
+
+# Authenticated fluorescence trial routes share the existing API identity middleware.
+from server.stain_quant_routes import router as _stain_quant_router
+app.include_router(_stain_quant_router)
+
+# Phase1 CellProfiler fixed-mask measurement surface.
+from server.cellprofiler_routes import router as _cellprofiler_router
+app.include_router(_cellprofiler_router)
+
+from server.cellprofiler_batch_routes import router as _cellprofiler_batch_router
+app.include_router(_cellprofiler_batch_router)
+
+from server.cellprofiler_workflow_routes import router as _cp_workflow_router
+app.include_router(_cp_workflow_router)
+from server.cellprofiler_workflow_download_routes import router as _cp_workflow_download_router
+app.include_router(_cp_workflow_download_router)
+
+# 實驗室成員自助連線（/join 說明頁、/setup.sh 安裝腳本、/api/whoami 身分驗收）。
+# /join 與 /setup.sh 公開且不含 secret；/api/whoami 走上面的 API 驗證 middleware。
+from server.onboarding import router as _onboarding_router
+app.include_router(_onboarding_router)
+
+from server.regulation_routes import router as _regulation_router
+app.include_router(_regulation_router)

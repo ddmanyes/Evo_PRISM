@@ -267,6 +267,29 @@ CREATE INDEX IF NOT EXISTS idx_access_audit_user_time
     ON access_audit_log (user_id, occurred_at);
 
 -- ---------------------------------------------------------------------------
+-- tool_call_log  (v31 content log of tool calls; admin-readable only)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tool_call_log (
+    call_id              TEXT        PRIMARY KEY,
+    occurred_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    user_id              TEXT        NOT NULL,
+    role                 TEXT        NOT NULL,
+    tool_name            TEXT        NOT NULL,
+    channel              TEXT        NOT NULL,
+    arguments            TEXT,
+    arguments_truncated  BOOLEAN     NOT NULL DEFAULT FALSE,
+    result_preview       TEXT,
+    result_chars         INTEGER,
+    outcome              TEXT        NOT NULL,
+    duration_ms          INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_tool_call_user_time
+    ON tool_call_log (user_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_tool_call_tool_time
+    ON tool_call_log (tool_name, occurred_at);
+
+-- ---------------------------------------------------------------------------
 -- analysis_jobs  (v28 durable analysis queue)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS analysis_jobs (

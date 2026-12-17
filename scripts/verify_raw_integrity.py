@@ -45,6 +45,16 @@ def scan(root: Path) -> dict:
     return out
 
 
+def scan_all(root: Path) -> dict:
+    """scope=all manifests（promote 時產生）：每個檔案都記 size + SHA256。"""
+    out = {}
+    for f in sorted(root.rglob("*")):
+        if not f.is_file() or f.name.startswith("._"):
+            continue
+        out[str(f.relative_to(root))] = {"size": f.stat().st_size, "sha256": sha256(f)}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("root", help="要保護的資料根目錄")
@@ -53,7 +63,10 @@ def main():
     a = ap.parse_args()
     root = Path(a.root).resolve(); mf = Path(a.manifest)
 
-    cur = scan(root)
+    scope_all = False
+    if mf.exists() and not a.init:
+        scope_all = json.loads(mf.read_text()).get("scope") == "all"
+    cur = scan_all(root) if scope_all else scan(root)
     n_hashed = sum(1 for v in cur.values() if "sha256" in v)
     if a.init:
         mf.parent.mkdir(parents=True, exist_ok=True)
