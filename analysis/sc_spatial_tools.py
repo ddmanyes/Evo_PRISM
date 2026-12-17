@@ -411,10 +411,14 @@ def _require_squidpy_api():
 
     enrichment = set(inspect.signature(sq.gr.nhood_enrichment).parameters)
     neighbors = set(inspect.signature(sq.gr.spatial_neighbors).parameters)
-    missing = (
-        {"cluster_key", "library_key", "n_perms", "seed"} - enrichment
-        | {"spatial_key", "library_key", "coord_type", "n_neighs", "radius", "delaunay"} - neighbors
-    )
+    missing = {"cluster_key", "library_key", "n_perms", "seed"} - enrichment | {
+        "spatial_key",
+        "library_key",
+        "coord_type",
+        "n_neighs",
+        "radius",
+        "delaunay",
+    } - neighbors
     if missing:
         raise RuntimeError(
             f"已安裝的 squidpy {sq.__version__} 介面與本 adapter 不符，缺少參數 {sorted(missing)}；"
@@ -427,8 +431,8 @@ def _graph_kwargs(graph: dict) -> dict:
     """把明確的 graph 規格轉成 squidpy kwargs；不提供預設模式。"""
     if not isinstance(graph, dict) or "mode" not in graph:
         raise ValueError(
-            "graph 必須明確指定，例如 {\"mode\":\"knn\",\"n_neighs\":6}、"
-            "{\"mode\":\"radius\",\"radius\":30}、{\"mode\":\"delaunay\"}；"
+            'graph 必須明確指定，例如 {"mode":"knn","n_neighs":6}、'
+            '{"mode":"radius","radius":30}、{"mode":"delaunay"}；'
             f"可用 mode：{list(_GRAPH_MODES)}。鄰域定義會直接決定結果，不設預設值。"
         )
     mode = graph["mode"]
@@ -530,7 +534,9 @@ def compute_neighborhood_enrichment(
     sq = _require_squidpy_api()
     store = get_store()
     if not store.get_sample(sample_id):
-        raise ValueError(f"sample_id '{sample_id}' 不存在於 sample_registry，請先 bio_register_sample。")
+        raise ValueError(
+            f"sample_id '{sample_id}' 不存在於 sample_registry，請先 bio_register_sample。"
+        )
     adata = _load_and_filter(h5ad_path, cell_filter)
     if spatial_key not in adata.obsm:
         raise ValueError(f"adata.obsm 沒有 '{spatial_key}'（可用：{list(adata.obsm.keys())}）")
@@ -540,7 +546,9 @@ def compute_neighborhood_enrichment(
     if not np.isfinite(coords[:, :2]).all():
         raise ValueError(f"obsm['{spatial_key}'] 含非有限座標，請先處理，不自動丟棄細胞")
     if cluster_key not in adata.obs.columns:
-        raise ValueError(f"cluster_key '{cluster_key}' 不在 adata.obs 裡（可用：{list(adata.obs.columns)}）")
+        raise ValueError(
+            f"cluster_key '{cluster_key}' 不在 adata.obs 裡（可用：{list(adata.obs.columns)}）"
+        )
 
     labels = adata.obs[cluster_key]
     if labels.isna().any():
@@ -550,7 +558,9 @@ def compute_neighborhood_enrichment(
         )
     categories = sorted(labels.astype(str).unique())
     if len(categories) < 2:
-        raise ValueError(f"cluster_key '{cluster_key}' 只有 {len(categories)} 個類別，鄰域富集需要至少 2 類")
+        raise ValueError(
+            f"cluster_key '{cluster_key}' 只有 {len(categories)} 個類別，鄰域富集需要至少 2 類"
+        )
     adata.obs[cluster_key] = pd.Categorical(labels.astype(str), categories=categories)
 
     if library_key is None:
@@ -566,10 +576,11 @@ def compute_neighborhood_enrichment(
         library_values = adata.obs[library_key].astype(str).values
         adata.obs[library_key] = pd.Categorical(library_values)
 
-    sq.gr.spatial_neighbors(adata, spatial_key=spatial_key,
-                            library_key=library_key, **graph_kwargs)
+    sq.gr.spatial_neighbors(adata, spatial_key=spatial_key, library_key=library_key, **graph_kwargs)
     connectivity = adata.obsp["spatial_connectivities"].tocoo()
-    cross_library_edges = int((library_values[connectivity.row] != library_values[connectivity.col]).sum())
+    cross_library_edges = int(
+        (library_values[connectivity.row] != library_values[connectivity.col]).sum()
+    )
     if cross_library_edges:
         raise RuntimeError(
             f"鄰域圖出現 {cross_library_edges} 條跨 library 邊，拒絕採用此結果；"
@@ -578,8 +589,15 @@ def compute_neighborhood_enrichment(
     degrees = np.asarray((adata.obsp["spatial_connectivities"] > 0).sum(axis=1)).ravel()
     isolated = int((degrees == 0).sum())
 
-    sq.gr.nhood_enrichment(adata, cluster_key=cluster_key, library_key=library_key,
-                           n_perms=n_perms, seed=seed, show_progress_bar=False, n_jobs=1)
+    sq.gr.nhood_enrichment(
+        adata,
+        cluster_key=cluster_key,
+        library_key=library_key,
+        n_perms=n_perms,
+        seed=seed,
+        show_progress_bar=False,
+        n_jobs=1,
+    )
     result = adata.uns[f"{cluster_key}_nhood_enrichment"]
     zscore = np.asarray(result["zscore"], dtype=float)
     count = np.asarray(result["count"], dtype=float)
@@ -587,8 +605,14 @@ def compute_neighborhood_enrichment(
     rows = []
     for i, first in enumerate(categories):
         for j, second in enumerate(categories):
-            rows.append({"cluster_a": first, "cluster_b": second,
-                         "zscore": zscore[i, j], "count": count[i, j]})
+            rows.append(
+                {
+                    "cluster_a": first,
+                    "cluster_b": second,
+                    "zscore": zscore[i, j],
+                    "count": count[i, j],
+                }
+            )
     long_table = pd.DataFrame(rows)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_csv = out_dir / "neighborhood_enrichment.csv"
@@ -597,16 +621,22 @@ def compute_neighborhood_enrichment(
     per_category = {c: int((labels.astype(str) == c).sum()) for c in categories}
     provenance = {
         "squidpy_version": sq.__version__,
-        "graph": dict(graph), "graph_kwargs": graph_kwargs,
-        "cluster_key": cluster_key, "category_order": categories,
+        "graph": dict(graph),
+        "graph_kwargs": graph_kwargs,
+        "cluster_key": cluster_key,
+        "category_order": categories,
         "cells_per_category": per_category,
         "library_key": library_key,
         "libraries": sorted(set(library_values.tolist())),
         "single_library_confirmed": single_library_confirmed,
-        "n_cells": int(adata.n_obs), "n_edges": int(connectivity.nnz),
-        "cross_library_edges": cross_library_edges, "isolated_cells": isolated,
-        "n_perms": n_perms, "seed": seed,
-        "spatial_key": spatial_key, "coordinate_unit": coordinate_unit or "UNDECLARED",
+        "n_cells": int(adata.n_obs),
+        "n_edges": int(connectivity.nnz),
+        "cross_library_edges": cross_library_edges,
+        "isolated_cells": isolated,
+        "n_perms": n_perms,
+        "seed": seed,
+        "spatial_key": spatial_key,
+        "coordinate_unit": coordinate_unit or "UNDECLARED",
         "cell_filter": cell_filter,
         "input_h5ad_sha256_content": _sha256_file(h5ad_path),
         "input_data_hash_note": "artifact 另記 registry 的 input_data_hash（path+mtime+size 變更偵測器，非內容雜湊）",
@@ -628,35 +658,51 @@ def compute_neighborhood_enrichment(
     image = axis.imshow(zscore, cmap="RdBu_r", vmin=-limit, vmax=limit)
     axis.set_xticks(range(len(categories)), categories, rotation=90, fontsize=7)
     axis.set_yticks(range(len(categories)), categories, fontsize=7)
-    axis.set_title(f"Neighborhood enrichment z-score\n{cluster_key} · {graph['mode']} · n_perms={n_perms}",
-                   fontsize=9)
+    axis.set_title(
+        f"Neighborhood enrichment z-score\n{cluster_key} · {graph['mode']} · n_perms={n_perms}",
+        fontsize=9,
+    )
     figure.colorbar(image, ax=axis, shrink=0.8)
     out_png = out_dir / "neighborhood_enrichment_heatmap.png"
     figure.savefig(out_png, dpi=150, bbox_inches="tight")
     plt.close(figure)
 
     top = long_table[long_table["cluster_a"] != long_table["cluster_b"]].nlargest(1, "zscore")
-    strongest = (f"最高異類配對 {top.iloc[0]['cluster_a']}↔{top.iloc[0]['cluster_b']}"
-                 f"（z={top.iloc[0]['zscore']:.1f}）" if len(top) else "無異類配對")
+    strongest = (
+        f"最高異類配對 {top.iloc[0]['cluster_a']}↔{top.iloc[0]['cluster_b']}"
+        f"（z={top.iloc[0]['zscore']:.1f}）"
+        if len(top)
+        else "無異類配對"
+    )
     summary = (
         f"鄰域富集：{adata.n_obs:,} 細胞 × {len(categories)} 類，{graph['mode']} 圖、"
         f"{connectivity.nnz:,} 條邊、{isolated:,} 個孤立點、n_perms={n_perms}。{strongest}。"
         "z-score 非 p-value，不代表細胞通訊。"
     )
     params = {
-        "h5ad_path": str(h5ad_path), "cluster_key": cluster_key, "graph": dict(graph),
-        "library_key": library_key, "single_library_confirmed": single_library_confirmed,
-        "n_perms": n_perms, "seed": seed, "spatial_key": spatial_key,
-        "coordinate_unit": coordinate_unit, "cell_filter": cell_filter,
+        "h5ad_path": str(h5ad_path),
+        "cluster_key": cluster_key,
+        "graph": dict(graph),
+        "library_key": library_key,
+        "single_library_confirmed": single_library_confirmed,
+        "n_perms": n_perms,
+        "seed": seed,
+        "spatial_key": spatial_key,
+        "coordinate_unit": coordinate_unit,
+        "cell_filter": cell_filter,
     }
 
     # 一次性記錄 → history 走 analysis_run seam；artifact 另走專用 DuckDB con 收集 aid 回傳。
     from analysis.run_context import record_completed_run
 
     analysis_id = record_completed_run(
-        sample_id, "neighborhood_enrichment",
-        params=params, result_path=str(out_csv), summary=summary,
-        requested_by=requested_by, tool_name="compute_neighborhood_enrichment",
+        sample_id,
+        "neighborhood_enrichment",
+        params=params,
+        result_path=str(out_csv),
+        summary=summary,
+        requested_by=requested_by,
+        tool_name="compute_neighborhood_enrichment",
     )
 
     from analysis.artifact_registry import register_artifact
@@ -667,13 +713,37 @@ def compute_neighborhood_enrichment(
     _acon = connect_db(DUCKDB_PATH)
     try:
         for path, kind, label, subtype in [
-            (out_csv, "table", "Neighborhood enrichment zscore/count long table", "neighborhood_enrichment"),
-            (out_json, "table", "Neighborhood enrichment provenance", "neighborhood_enrichment_provenance"),
-            (out_png, "figure", "Neighborhood enrichment z-score heatmap", "neighborhood_enrichment_heatmap"),
+            (
+                out_csv,
+                "table",
+                "Neighborhood enrichment zscore/count long table",
+                "neighborhood_enrichment",
+            ),
+            (
+                out_json,
+                "table",
+                "Neighborhood enrichment provenance",
+                "neighborhood_enrichment_provenance",
+            ),
+            (
+                out_png,
+                "figure",
+                "Neighborhood enrichment z-score heatmap",
+                "neighborhood_enrichment_heatmap",
+            ),
         ]:
-            artifact_ids.append(register_artifact(
-                _acon, analysis_id, path, kind, label, artifact_subtype=subtype,
-                input_paths=[h5ad_path], producing_fn=compute_neighborhood_enrichment))
+            artifact_ids.append(
+                register_artifact(
+                    _acon,
+                    analysis_id,
+                    path,
+                    kind,
+                    label,
+                    artifact_subtype=subtype,
+                    input_paths=[h5ad_path],
+                    producing_fn=compute_neighborhood_enrichment,
+                )
+            )
     finally:
         _acon.close()
 

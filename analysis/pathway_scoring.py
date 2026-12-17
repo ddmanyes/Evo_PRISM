@@ -139,12 +139,15 @@ def ssgsea_score(
         if dropped:
             logger.info(
                 "ssGSEA 樣本 %s：%d 基因有值、%d 基因缺值已排除（不計入 miss 分母）",
-                sample, col.shape[0], dropped,
+                sample,
+                col.shape[0],
+                dropped,
             )
         if col.shape[0] < 2:
             logger.warning(
                 "ssGSEA 樣本 %s 可用基因數 %d < 2，無法走訪富集曲線，評分記為 NaN",
-                sample, col.shape[0],
+                sample,
+                col.shape[0],
             )
             for pathway in gene_sets:
                 scores[pathway][sample] = np.nan
@@ -163,7 +166,7 @@ def ssgsea_score(
                 scores[pathway][sample] = np.nan
                 continue
 
-            hit_weights = np.where(hit_mask, ranks ** alpha, 0.0)
+            hit_weights = np.where(hit_mask, ranks**alpha, 0.0)
             miss_weights = np.where(hit_mask, 0.0, 1.0)
 
             hit_norm = hit_weights.sum() or 1.0

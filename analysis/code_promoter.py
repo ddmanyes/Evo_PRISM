@@ -93,8 +93,13 @@ def compute_code_complexity(code: str) -> int:
             wrapper = ast.FunctionDef(
                 name="_module_body",
                 args=ast.arguments(
-                    posonlyargs=[], args=[], vararg=None, kwonlyargs=[],
-                    kw_defaults=[], kwarg=None, defaults=[],
+                    posonlyargs=[],
+                    args=[],
+                    vararg=None,
+                    kwonlyargs=[],
+                    kw_defaults=[],
+                    kwarg=None,
+                    defaults=[],
                 ),
                 body=tree.body,
                 decorator_list=[],
@@ -159,10 +164,19 @@ def scan_candidates(
         try:
             hashed = [c for c in code_reuse_candidates(con) if c["reuse_count"] >= min_reuse]
         except Exception:
-            logger.warning("code_reuse_candidates 失敗，僅使用 promotion_candidates VIEW", exc_info=True)
+            logger.warning(
+                "code_reuse_candidates 失敗，僅使用 promotion_candidates VIEW", exc_info=True
+            )
             hashed = []
-        by_origin = {str(r[0]): {"origin_id": str(r[0]), "analysis_type": r[1],
-                                 "reuse_count": r[2], "last_used": r[3]} for r in rows}
+        by_origin = {
+            str(r[0]): {
+                "origin_id": str(r[0]),
+                "analysis_type": r[1],
+                "reuse_count": r[2],
+                "last_used": r[3],
+            }
+            for r in rows
+        }
         for item in hashed:
             by_origin.setdefault(item["origin_id"], item)
         rows = [

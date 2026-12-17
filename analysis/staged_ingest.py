@@ -27,7 +27,9 @@ _MAX_FILES = 100_000
 # pattern (e.g. "*.ndpi"). These are already-processed outputs; raw FASTQ is
 # deliberately absent from the allowlist. Imaging files are stored as-is; slide
 # conversion stays a separate admin-only step (bio_convert_ndpi_to_tiff).
-_POSITIONS = frozenset({"tissue_positions.csv", "tissue_positions_list.csv", "tissue_positions.parquet"})
+_POSITIONS = frozenset(
+    {"tissue_positions.csv", "tissue_positions_list.csv", "tissue_positions.parquet"}
+)
 _SUPPORTED_LAYOUTS: dict[tuple[str, str], tuple[frozenset[str], ...]] = {
     ("bulk_rnaseq", "kallisto"): (frozenset({"abundance.tsv", "abundance.h5"}),),
     ("bulk_rnaseq", "salmon"): (frozenset({"quant.sf"}),),
@@ -61,10 +63,7 @@ _TIFF_SUFFIXES = (".ndpi", ".tif", ".tiff", ".btf")
 
 def _name_matches(patterns: frozenset[str], name: str) -> bool:
     lowered = name.lower()
-    return any(
-        lowered.endswith(p[1:]) if p.startswith("*") else name == p
-        for p in patterns
-    )
+    return any(lowered.endswith(p[1:]) if p.startswith("*") else name == p for p in patterns)
 
 
 class StagedIngestError(RuntimeError):
@@ -282,13 +281,18 @@ def _check_matrix_market(source: Path, relative: str) -> None:
         raise _content_error(relative, "sibling barcodes.tsv.gz is required")
     if _count_gzip_lines(barcodes) != dims[1]:
         raise _content_error(
-            relative, f"matrix has {dims[1]} columns but barcodes.tsv.gz does not list the same number"
+            relative,
+            f"matrix has {dims[1]} columns but barcodes.tsv.gz does not list the same number",
         )
-    features = next((folder / n for n in ("features.tsv.gz", "genes.tsv.gz") if (folder / n).is_file()), None)
+    features = next(
+        (folder / n for n in ("features.tsv.gz", "genes.tsv.gz") if (folder / n).is_file()), None
+    )
     if features is None:
         raise _content_error(relative, "sibling features.tsv.gz (or genes.tsv.gz) is required")
     if _count_gzip_lines(features) != dims[0]:
-        raise _content_error(relative, f"matrix has {dims[0]} rows but features file does not list the same number")
+        raise _content_error(
+            relative, f"matrix has {dims[0]} rows but features file does not list the same number"
+        )
 
 
 def _validate_content(source: Path, relatives: list[str]) -> None:
@@ -398,7 +402,9 @@ def validate_staged_upload(
     for alternatives in _SUPPORTED_LAYOUTS[(data_type, platform)]:
         if not any(_name_matches(alternatives, name) for name in basenames):
             expected = ", ".join(sorted(alternatives))
-            raise StagedIngestError(f"required analysis-ready file missing; expected one of {expected}")
+            raise StagedIngestError(
+                f"required analysis-ready file missing; expected one of {expected}"
+            )
 
     _validate_content(source, sorted(declared))
 

@@ -83,7 +83,9 @@ def _collect_code(code: str | None, code_paths: list | None) -> list[dict]:
     if code:
         data = code.encode("utf-8")
         if len(data) > MAX_INLINE_CODE_BYTES:
-            raise ValueError(f"inline code is too large ({len(data)} bytes; limit {MAX_INLINE_CODE_BYTES})")
+            raise ValueError(
+                f"inline code is too large ({len(data)} bytes; limit {MAX_INLINE_CODE_BYTES})"
+            )
         items.append({"name": "inline_code.txt", "data": data})
     paths = list(code_paths or [])
     if len(items) + len(paths) > MAX_CODE_FILES:
@@ -94,12 +96,16 @@ def _collect_code(code: str | None, code_paths: list | None) -> list[dict]:
         try:
             path.resolve().relative_to(Path(BIO_DB_ROOT).resolve())
         except ValueError:
-            raise ValueError(f"code path must be under BIO_DB_ROOT ({BIO_DB_ROOT}): {path}") from None
+            raise ValueError(
+                f"code path must be under BIO_DB_ROOT ({BIO_DB_ROOT}): {path}"
+            ) from None
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"code path is not a regular file: {path}")
         size = path.stat().st_size
         if size > MAX_CODE_FILE_BYTES:
-            raise ValueError(f"code file is too large ({size} bytes; limit {MAX_CODE_FILE_BYTES}): {path.name}")
+            raise ValueError(
+                f"code file is too large ({size} bytes; limit {MAX_CODE_FILE_BYTES}): {path.name}"
+            )
         name = path.name
         if name in used:
             name = f"{len(used)}_{name}"
@@ -109,7 +115,10 @@ def _collect_code(code: str | None, code_paths: list | None) -> list[dict]:
         if "data" in item:
             digest, size = hashlib.sha256(item["data"]).hexdigest(), len(item["data"])
         else:
-            digest, size = hashlib.sha256(item["path"].read_bytes()).hexdigest(), item["path"].stat().st_size
+            digest, size = (
+                hashlib.sha256(item["path"].read_bytes()).hexdigest(),
+                item["path"].stat().st_size,
+            )
         item["sha256"], item["bytes"] = digest, size
     return items
 
@@ -129,7 +138,9 @@ def _archive_code(analysis_id: str, items: list[dict], requested_by: str) -> Pat
                 "analysis_id": analysis_id,
                 "requested_by": requested_by,
                 "archived_at": datetime.now(timezone.utc).isoformat(),
-                "files": [{k: v for k, v in i.items() if k in ("name", "sha256", "bytes")} for i in items],
+                "files": [
+                    {k: v for k, v in i.items() if k in ("name", "sha256", "bytes")} for i in items
+                ],
             },
             ensure_ascii=False,
             indent=2,

@@ -192,7 +192,10 @@ async def join_page(request: Request) -> HTMLResponse:
 @router.get("/setup.sh", response_class=PlainTextResponse)
 async def setup_script(request: Request) -> PlainTextResponse:
     """macOS/Linux 用戶端設定腳本（公開，不含 secret）。"""
-    raise HTTPException(status_code=410, detail="Use the trusted EP setup package; HTTP bootstrap retired")
+    raise HTTPException(
+        status_code=410, detail="Use the trusted EP setup package; HTTP bootstrap retired"
+    )
+
 
 @router.get("/api/whoami")
 async def whoami(request: Request) -> JSONResponse:
@@ -223,13 +226,16 @@ _SETUP_DIR = Path(__file__).parent
 async def agent_setup(request: Request) -> PlainTextResponse:
     raise HTTPException(status_code=410, detail="Use the trusted EP setup package")
 
+
 @router.get("/setup/manifest.json")
 async def setup_manifest(request: Request) -> JSONResponse:
     raise HTTPException(status_code=410, detail="HTTP installer distribution retired")
 
+
 @router.get("/setup/client.py", response_class=PlainTextResponse)
 async def setup_client() -> PlainTextResponse:
     raise HTTPException(status_code=410, detail="Use the trusted EP setup package")
+
 
 _DOWNLOADS = Path(__file__).parent / "static" / "setup-downloads"
 _PACKAGES = {"macos": "EP-Setup-macOS-universal.zip", "windows": "EP-Setup-Windows-x64.zip"}

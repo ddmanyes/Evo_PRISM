@@ -116,7 +116,11 @@ def cleanup_old_archives(
     for entry, meta, created_at in parsed:
         if created_at >= cutoff:
             continue
-        if protected and _code_hash(entry, meta) in protected and meta.get("status", "completed") == "completed":
+        if (
+            protected
+            and _code_hash(entry, meta) in protected
+            and meta.get("status", "completed") == "completed"
+        ):
             continue
 
         candidates.append((entry.name, created_at.isoformat()))
@@ -132,7 +136,9 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="清理 dynamic_code 歸檔目錄")
-    parser.add_argument("--days", type=int, default=None, help="保留天數（預設取 DYNAMIC_CODE_RETENTION_DAYS，180）")
+    parser.add_argument(
+        "--days", type=int, default=None, help="保留天數（預設取 DYNAMIC_CODE_RETENTION_DAYS，180）"
+    )
     parser.add_argument("--dry-run", action="store_true", help="只列出將刪除的目錄")
     args = parser.parse_args()
 

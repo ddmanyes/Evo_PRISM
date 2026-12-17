@@ -68,7 +68,7 @@ TOOL_CALL_LOG_RETENTION_DAYS = int(os.getenv("TOOL_CALL_LOG_RETENTION_DAYS", "18
 DYNAMIC_CODE_RETENTION_DAYS = int(os.getenv("DYNAMIC_CODE_RETENTION_DAYS", "180"))
 
 # staging 容量軟限制（ExFAT 無 quota；staging→L3 需同一檔案系統，無法用獨立 volume 硬限制）
-_GIB = 1024 ** 3
+_GIB = 1024**3
 STAGING_MAX_BYTES_PER_UPLOAD = int(float(os.getenv("STAGING_MAX_GB_PER_UPLOAD", "100")) * _GIB)
 STAGING_MAX_BYTES_PER_ACTOR = int(float(os.getenv("STAGING_MAX_GB_PER_ACTOR", "200")) * _GIB)
 STAGING_MIN_FREE_BYTES = int(float(os.getenv("STAGING_MIN_FREE_GB", "100")) * _GIB)
@@ -263,4 +263,6 @@ EP_CLEF_TOKEN_PATH = Path(os.environ.get("EP_CLEF_TOKEN_PATH", "/data/locks/clef
 SANDBOX_ENABLED = os.getenv("SANDBOX_ENABLED", "false").lower() == "true"
 SANDBOX_MAX_CONCURRENT = max(1, min(2, int(os.getenv("SANDBOX_MAX_CONCURRENT", "2"))))
 SANDBOX_JOB_ROOT = Path(os.getenv("SANDBOX_JOB_ROOT", str(Path.home() / "ep_sandbox_jobs")))
-SANDBOX_PYTHON = Path(os.getenv("SANDBOX_PYTHON", str(Path.home() / ".venvs/ep-member-sandbox/bin/python")))
+SANDBOX_PYTHON = Path(
+    os.getenv("SANDBOX_PYTHON", str(Path.home() / ".venvs/ep-member-sandbox/bin/python"))
+)

@@ -23,6 +23,7 @@ from skimage import filters, measure, morphology, segmentation
 
 AREA_SWEEP_GRID = (5, 10, 20, 40, 60, 80, 120, 160, 200)  # 8-bit 絕對強度；其他位元深度請自訂
 
+
 # ---------------------------------------------------------------- 讀檔
 def load_plane(path: str | Path) -> np.ndarray:
     """讀成 2D 陣列。TIFF 多頁／多 series 時取第一個影像平面。"""
@@ -59,8 +60,17 @@ def signal_to_noise(channel: np.ndarray, mask: np.ndarray | None = None) -> dict
     若先限制在組織遮罩內，背景被組織本身的亮度灌高，rho 掉到 0.384、三級中位數
     擠成 3.0／3.2／3.7 完全不可用。mask 參數僅保留給刻意只看某區域的呼叫端。
     """
-    px = channel[mask].astype(np.float32) if mask is not None and mask.any() else channel.astype(np.float32).ravel()
-    out = {"snr": float("nan"), "fg_mean": float("nan"), "bg_mean": float("nan"), "fg_frac": float("nan")}
+    px = (
+        channel[mask].astype(np.float32)
+        if mask is not None and mask.any()
+        else channel.astype(np.float32).ravel()
+    )
+    out = {
+        "snr": float("nan"),
+        "fg_mean": float("nan"),
+        "bg_mean": float("nan"),
+        "fg_frac": float("nan"),
+    }
     if px.size < 100 or px.max() == px.min():
         return out
     thr = float(filters.threshold_otsu(px))
@@ -68,8 +78,12 @@ def signal_to_noise(channel: np.ndarray, mask: np.ndarray | None = None) -> dict
     if fg.size == 0 or bg.size == 0:
         return out
     fgm, bgm = float(fg.mean()), float(bg.mean())
-    out.update(fg_mean=fgm, bg_mean=bgm, fg_frac=float(fg.size / px.size),
-               snr=float("inf") if bgm <= 0 else fgm / bgm)
+    out.update(
+        fg_mean=fgm,
+        bg_mean=bgm,
+        fg_frac=float(fg.size / px.size),
+        snr=float("inf") if bgm <= 0 else fgm / bgm,
+    )
     return out
 
 
@@ -97,9 +111,18 @@ def field_quality(
         reasons.append("snr_unmeasurable")
     if sat > max_saturation:
         reasons.append(f"saturation {sat:.3f} > {max_saturation}")
-    return {"pass": not reasons, "reasons": reasons, "saturation_frac": sat,
-            "tissue_frac": tf, "thresholds": {"min_snr": min_snr,
-            "min_tissue_frac": min_tissue_frac, "max_saturation": max_saturation}, **sn}
+    return {
+        "pass": not reasons,
+        "reasons": reasons,
+        "saturation_frac": sat,
+        "tissue_frac": tf,
+        "thresholds": {
+            "min_snr": min_snr,
+            "min_tissue_frac": min_tissue_frac,
+            "max_saturation": max_saturation,
+        },
+        **sn,
+    }
 
 
 def background_stats(channel: np.ndarray, exclude: np.ndarray) -> tuple[float, float, float]:
@@ -151,11 +174,11 @@ def segment_nuclei(
             return np.zeros(dapi.shape, np.int32)
         fg = sm > filters.threshold_local(sm, 51, offset=0)
         fg &= sm > max(filters.threshold_otsu(sm) * 0.5, 3.0)
-        fg = morphology.remove_small_objects(morphology.binary_opening(fg, morphology.disk(1)), min_area)
-        dist = ndi.distance_transform_edt(fg)
-        peaks = measure.label(
-            morphology.h_maxima(filters.gaussian(dist, 1.0), 0.5)
+        fg = morphology.remove_small_objects(
+            morphology.binary_opening(fg, morphology.disk(1)), min_area
         )
+        dist = ndi.distance_transform_edt(fg)
+        peaks = measure.label(morphology.h_maxima(filters.gaussian(dist, 1.0), 0.5))
         lab = segmentation.watershed(-dist, peaks, mask=fg).astype(np.int32)
     else:
         raise ValueError(f"unknown method {method!r}")
@@ -183,9 +206,16 @@ def match_objects(lab_a: np.ndarray, lab_b: np.ndarray, iou_thr: float = 0.5) ->
     """
     na, nb = int(lab_a.max()), int(lab_b.max())
     if na == 0 or nb == 0:
-        return {"n_a": na, "n_b": nb, "matched": 0, "only_a": na, "only_b": nb,
-                "frac_a_matched": float("nan") if na == 0 else 0.0,
-                "frac_b_matched": float("nan") if nb == 0 else 0.0, "iou_thr": iou_thr}
+        return {
+            "n_a": na,
+            "n_b": nb,
+            "matched": 0,
+            "only_a": na,
+            "only_b": nb,
+            "frac_a_matched": float("nan") if na == 0 else 0.0,
+            "frac_b_matched": float("nan") if nb == 0 else 0.0,
+            "iou_thr": iou_thr,
+        }
     both = (lab_a > 0) & (lab_b > 0)
     pair = lab_a[both].astype(np.int64) * (nb + 1) + lab_b[both].astype(np.int64)
     keys, inter = np.unique(pair, return_counts=True)
@@ -202,8 +232,16 @@ def match_objects(lab_a: np.ndarray, lab_b: np.ndarray, iou_thr: float = 0.5) ->
         used_a.add(int(ia[k]))
         used_b.add(int(ib[k]))
         matched += 1
-    return {"n_a": na, "n_b": nb, "matched": matched, "only_a": na - matched, "only_b": nb - matched,
-            "frac_a_matched": matched / na, "frac_b_matched": matched / nb, "iou_thr": iou_thr}
+    return {
+        "n_a": na,
+        "n_b": nb,
+        "matched": matched,
+        "only_a": na - matched,
+        "only_b": nb - matched,
+        "frac_a_matched": matched / na,
+        "frac_b_matched": matched / nb,
+        "iou_thr": iou_thr,
+    }
 
 
 CONSENSUS_DIAMETERS = (None, 12.0, 17.0, 24.0)
@@ -234,8 +272,11 @@ def consensus_votes(
         pair = ref[both].astype(np.int64) * (nb + 1) + other[both].astype(np.int64)
         keys, inter = np.unique(pair, return_counts=True)
         ia, ib = keys // (nb + 1), keys % (nb + 1)
-        iou = inter / (np.bincount(ref.ravel(), minlength=n + 1)[ia]
-                       + np.bincount(other.ravel(), minlength=nb + 1)[ib] - inter)
+        iou = inter / (
+            np.bincount(ref.ravel(), minlength=n + 1)[ia]
+            + np.bincount(other.ravel(), minlength=nb + 1)[ib]
+            - inter
+        )
         used_a, used_b = set(), set()
         for k in np.argsort(-iou):
             if iou[k] < iou_thr:
@@ -300,7 +341,12 @@ def measure_cells(
         cols = ["label", "area", "cy", "cx", "touches_border"]
         for c in channels:
             cols += [f"nuc_{c}", f"ring_{c}"]
-        cols += ["nuc_n_pixels", "ring_n_pixels", "nuc_measurement_reason", "ring_measurement_reason"]
+        cols += [
+            "nuc_n_pixels",
+            "ring_n_pixels",
+            "nuc_measurement_reason",
+            "ring_measurement_reason",
+        ]
         for c in channels:
             cols += [f"nuc_sum_{c}", f"ring_sum_{c}"]
         table = pd.DataFrame(columns=cols)
@@ -343,9 +389,17 @@ def measure_cells(
 
 def _measurement_mask_receipt(labels, ring):
     import hashlib
-    return {"hash_encoding": "C-order int32 bytes; shape recorded separately", "shape_yx": list(labels.shape),
-            "nucleus_sha256": hashlib.sha256(np.ascontiguousarray(labels, dtype=np.int32).tobytes()).hexdigest(),
-            "ring_sha256": hashlib.sha256(np.ascontiguousarray(ring, dtype=np.int32).tobytes()).hexdigest()}
+
+    return {
+        "hash_encoding": "C-order int32 bytes; shape recorded separately",
+        "shape_yx": list(labels.shape),
+        "nucleus_sha256": hashlib.sha256(
+            np.ascontiguousarray(labels, dtype=np.int32).tobytes()
+        ).hexdigest(),
+        "ring_sha256": hashlib.sha256(
+            np.ascontiguousarray(ring, dtype=np.int32).tobytes()
+        ).hexdigest(),
+    }
 
 
 # ---------------------------------------------------------------- 陽性判定（三態）
@@ -376,7 +430,11 @@ def classify_positive(
     thr = params.threshold
     if thr is None:
         s = sig[ok].dropna()
-        thr = float(filters.threshold_otsu(s.to_numpy())) if len(s) >= 10 and s.nunique() > 1 else float("nan")
+        thr = (
+            float(filters.threshold_otsu(s.to_numpy()))
+            if len(s) >= 10 and s.nunique() > 1
+            else float("nan")
+        )
 
     pos = pd.Series(np.nan, index=df.index, dtype=float)
     reason = pd.Series("", index=df.index, dtype=object)
@@ -390,7 +448,8 @@ def classify_positive(
         reason[ok] = "no_threshold"
     reason[ok & sig.isna()] = "no_signal"
     reason[~ok] = np.where(
-        df.touches_border[~ok] & params.drop_border, "border",
+        df.touches_border[~ok] & params.drop_border,
+        "border",
         np.where(df.area[~ok] < params.min_area, "too_small", "too_large"),
     )
     df[f"{channel}_pos"] = pos
@@ -399,7 +458,10 @@ def classify_positive(
 
 
 def pooled_threshold(
-    cell_tables: Sequence[pd.DataFrame], channel: str, bgs: Sequence[float], params: CallParams = CallParams()
+    cell_tables: Sequence[pd.DataFrame],
+    channel: str,
+    bgs: Sequence[float],
+    params: CallParams = CallParams(),
 ) -> float:
     """跨多個視野合併背景扣除後的細胞訊號，求一個共用 Otsu 門檻。
 
@@ -437,7 +499,7 @@ def double_positive_table(cells: pd.DataFrame, a: str, b: str) -> dict:
         **q,
         "n_known_both": n,
         "n_unknown_either": int((~known).sum()),
-        f"frac_of_all_known": div(both, n),
+        "frac_of_all_known": div(both, n),
         f"frac_of_{a}+": div(both, na_pos),
         f"frac_of_{b}+": div(both, nb_pos),
     }
@@ -475,7 +537,12 @@ def area_fraction_sweep(
     """多個絕對門檻下的面積分率；單一門檻不可靠時一眼看得出來。"""
     vals = channel[mask]
     return pd.DataFrame(
-        {"threshold": list(thresholds), "area_fraction": [float((vals > t).mean()) if vals.size else np.nan for t in thresholds]}
+        {
+            "threshold": list(thresholds),
+            "area_fraction": [
+                float((vals > t).mean()) if vals.size else np.nan for t in thresholds
+            ],
+        }
     )
 
 
@@ -525,7 +592,9 @@ def analyze_tile(
         "method": "cellpose_consensus" if consensus else method,
         "quality": quality,
         "saturation_frac": {
-            n: float((c[tm] >= (255 if c.dtype == np.uint8 else c.max())).mean()) if tm.any() else float("nan")
+            n: float((c[tm] >= (255 if c.dtype == np.uint8 else c.max())).mean())
+            if tm.any()
+            else float("nan")
             for n, c in chans.items()
         },
     }

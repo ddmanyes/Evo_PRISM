@@ -424,6 +424,7 @@ def _exec_bio_register_external_analysis_result(args: dict) -> str:
         from server.identity import Role
 
         from analysis.revision_tracking import reserve, bind, failed
+
         lineage = reserve(args, current_identity(), "external")
         params = {**(args.get("params") or {}), "revision_tracking": lineage}
         result = register_external_analysis_result(

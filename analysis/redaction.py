@@ -30,8 +30,7 @@ _INLINE_IMAGE = re.compile(r"data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=]+")
 def _clean(value):
     if isinstance(value, dict):
         return {
-            str(k): (REDACTED if _SECRET_KEY.match(str(k)) else _clean(v))
-            for k, v in value.items()
+            str(k): (REDACTED if _SECRET_KEY.match(str(k)) else _clean(v)) for k, v in value.items()
         }
     if isinstance(value, (list, tuple)):
         return [_clean(v) for v in value]

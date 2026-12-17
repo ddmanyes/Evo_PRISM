@@ -37,9 +37,7 @@ def lookup_shared_key(digest):
             return None
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError()
-        if item["revoked"] or (
-            item["expires_at"] is not None and item["expires_at"] <= now
-        ):
+        if item["revoked"] or (item["expires_at"] is not None and item["expires_at"] <= now):
             return KeyState.REVOKED
         user_id = str(UUID(item["user_id"]))
         role = {"member": Role.ANALYST, "reader": Role.VIEWER}[item["role"]]

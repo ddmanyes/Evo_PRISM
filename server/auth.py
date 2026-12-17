@@ -89,7 +89,11 @@ def authorize_tool(
     """Apply role hierarchy and the non-admin direct-analysis queue gate."""
     if not identity.permits(spec.required_role):
         return AuthDecision.reject("insufficient_role")
-    if spec.queueable and (identity.role is not Role.ADMIN or spec.resource_class == "sandbox") and not via_queue:
+    if (
+        spec.queueable
+        and (identity.role is not Role.ADMIN or spec.resource_class == "sandbox")
+        and not via_queue
+    ):
         return AuthDecision.reject("queue_required")
     return AuthDecision.accept(identity)
 

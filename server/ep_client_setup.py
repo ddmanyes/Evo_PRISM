@@ -89,7 +89,9 @@ def request(base, path, key, payload=None, headers=None, method=None):
     req = Request(base + path, data=data, headers=h, method=method)
     try:
         # Never send a personal key to a configured system HTTP proxy or redirect.
-        with build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=context)).open(req, timeout=20) as response:
+        with build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=context)).open(
+            req, timeout=20
+        ) as response:
             raw = response.read(2_000_001)
             if len(raw) > 2_000_000:
                 raise SetupError("RESPONSE_TOO_LARGE")
@@ -344,10 +346,18 @@ def merge(raw, client, desired):
     if "command" in desired:
         rendered += "command = " + json.dumps(desired["command"]) + "\n"
         rendered += "args = " + json.dumps(desired["args"]) + "\n"
-        rendered += 'env = { ' + ', '.join(json.dumps(k) + ' = ' + json.dumps(v) for k, v in desired["env"].items()) + ' }\n'
+        rendered += (
+            "env = { "
+            + ", ".join(json.dumps(k) + " = " + json.dumps(v) for k, v in desired["env"].items())
+            + " }\n"
+        )
     else:
         rendered += "url = " + json.dumps(desired["url"]) + "\n"
-        rendered += "http_headers = { Authorization = " + json.dumps(desired["http_headers"]["Authorization"]) + " }\n"
+        rendered += (
+            "http_headers = { Authorization = "
+            + json.dumps(desired["http_headers"]["Authorization"])
+            + " }\n"
+        )
     encoded = rendered.encode()
     if parse(encoded, client) != expected:
         raise SetupError("COMPLEX_TOML: cannot safely merge; existing file unchanged")
@@ -523,19 +533,29 @@ def web_page(token, message="", done=False):
         'autocomplete="off" spellcheck="false" required autofocus maxlength="512">'
         '<button type="submit">安裝</button></form>'
     )
-    lifecycle = "" if done else (
-        '<script nonce="' + token + '">'
-        'const endpoint=' + json.dumps('/' + token) + ';'
-        'const alive=()=>fetch(endpoint+"/alive",{method:"POST",credentials:"omit"}).catch(()=>{});'
-        'alive();setInterval(alive,15000);'
-        'addEventListener("pageshow",alive);'
-        'addEventListener("pagehide",()=>navigator.sendBeacon(endpoint+"/close",""));'
-        '</script>'
+    lifecycle = (
+        ""
+        if done
+        else (
+            '<script nonce="' + token + '">'
+            "const endpoint=" + json.dumps("/" + token) + ";"
+            'const alive=()=>fetch(endpoint+"/alive",{method:"POST",credentials:"omit"}).catch(()=>{});'
+            "alive();setInterval(alive,15000);"
+            'addEventListener("pageshow",alive);'
+            'addEventListener("pagehide",()=>navigator.sendBeacon(endpoint+"/close",""));'
+            "</script>"
+        )
     )
     return (
         '<!doctype html><html lang="zh-Hant"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        "<title>EP 安裝</title><style>" + WEB_STYLE + "</style><main>" + body + "</main>" + lifecycle + "</html>"
+        "<title>EP 安裝</title><style>"
+        + WEB_STYLE
+        + "</style><main>"
+        + body
+        + "</main>"
+        + lifecycle
+        + "</html>"
     ).encode()
 
 
@@ -583,14 +603,18 @@ def local_web_server(client, base, report):
             expected = f"http://127.0.0.1:{self.server.server_port}"
             if (
                 not self.trusted()
-                or self.path not in {"/" + token + suffix for suffix in ("/install", "/alive", "/close")}
+                or self.path
+                not in {"/" + token + suffix for suffix in ("/install", "/alive", "/close")}
                 or self.headers.get("Origin") != expected
                 or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
             ):
                 return self.respond(403)
             if self.path.endswith(("/alive", "/close")):
                 # These requests carry no Key. Require the same origin and capability.
-                if self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length", "0") != "0":
+                if (
+                    self.headers.get("Transfer-Encoding")
+                    or self.headers.get("Content-Length", "0") != "0"
+                ):
                     return self.respond(400)
                 if self.path.endswith("/close"):
                     state["closed_at"] = time.monotonic()

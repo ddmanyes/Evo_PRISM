@@ -21,6 +21,7 @@ artifact（analysis_artifacts）與 HELIX tools ledger 天生綁 DuckDB VSS/HNSW
 一個專用 DuckDB 連線，**絕不**用 store.write_conn() 去 flush artifact（Postgres 後端會 yield
 psycopg 連線而爆掉）。
 """
+
 from __future__ import annotations
 
 import json
@@ -99,6 +100,7 @@ class AnalysisRun:
                 try:
                     if self.short_connections:
                         from store.duckdb_store import DuckDBStore
+
                         with DuckDBStore(str(_settings.DUCKDB_PATH)).read_conn() as con:
                             tool_id = get_active_tool_id(con, self.tool_name)
                     else:
@@ -133,7 +135,9 @@ class AnalysisRun:
                         self.analysis_id, parent_analysis_id=self.parent_analysis_id
                     )
                 except Exception:
-                    logger.warning("run_context: parent_analysis_id 寫入失敗（非致命）", exc_info=True)
+                    logger.warning(
+                        "run_context: parent_analysis_id 寫入失敗（非致命）", exc_info=True
+                    )
             return self
         except BaseException:
             if self._duck is not None:
@@ -213,6 +217,7 @@ class AnalysisRun:
 
                 if self.short_connections:
                     from store.duckdb_store import DuckDBStore
+
                     with DuckDBStore(str(_settings.DUCKDB_PATH)).read_conn() as con:
                         export_snapshot(connection=con)
                 else:
@@ -230,9 +235,7 @@ class AnalysisRun:
     # ── 內部 helper ───────────────────────────────────────────────────────
     def _safe_fail(self, now: datetime, diagnosis: dict) -> None:
         try:
-            self._store.fail_history(
-                self.analysis_id, now, failure_diagnosis=json.dumps(diagnosis)
-            )
+            self._store.fail_history(self.analysis_id, now, failure_diagnosis=json.dumps(diagnosis))
         except Exception:
             logger.warning("run_context: fail_history 寫入失敗（非致命）", exc_info=True)
 
@@ -241,32 +244,38 @@ class AnalysisRun:
             # Only opt-in tools use short scopes. Reuse the public DuckDB store
             # lock/connection contract even when metadata itself is PostgreSQL.
             from store.duckdb_store import DuckDBStore
+
             # Release between artifacts so API reads and lease heartbeats are
             # not held behind the sum of eight embedding/checkpoint calls.
             for index, artifact in enumerate(self._artifacts):
                 with DuckDBStore(str(_settings.DUCKDB_PATH)).write_conn() as con:
                     self._flush_artifacts_to(con, [artifact])
                 if index + 1 < len(self._artifacts):
-                    time.sleep(.05)
+                    time.sleep(0.05)
         else:
             self._flush_artifacts_to(self._duck)
 
     def _flush_artifacts_to(self, con, artifacts=None) -> None:
-        for path, atype, label, subtype, producing_fn in (self._artifacts if artifacts is None else artifacts):
+        for path, atype, label, subtype, producing_fn in (
+            self._artifacts if artifacts is None else artifacts
+        ):
             try:
                 if self.strict_artifacts and not path.is_file():
                     raise FileNotFoundError(path)
                 if path.exists():
                     register_artifact(
-                        con, self.analysis_id, path, atype, label,
-                        artifact_subtype=subtype, producing_fn=producing_fn,
+                        con,
+                        self.analysis_id,
+                        path,
+                        atype,
+                        label,
+                        artifact_subtype=subtype,
+                        producing_fn=producing_fn,
                     )
             except Exception as e:
                 if self.strict_artifacts:
                     raise
-                logger.warning(
-                    "run_context: register_artifact 失敗（非致命）path=%s: %s", path, e
-                )
+                logger.warning("run_context: register_artifact 失敗（非致命）path=%s: %s", path, e)
 
 
 def analysis_run(

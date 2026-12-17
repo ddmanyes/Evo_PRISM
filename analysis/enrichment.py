@@ -162,9 +162,7 @@ def run_enrichr_single(
     ⚠️ 這個入口無法分辨「上游失敗」與「真的沒有命中」——兩者都是空 DataFrame。
     需要據此下結論或寫報告的呼叫端一律改用 `run_enrichr_single_status`。
     """
-    return run_enrichr_single_status(
-        gene_list, library, organism=organism, cutoff=cutoff
-    ).table
+    return run_enrichr_single_status(gene_list, library, organism=organism, cutoff=cutoff).table
 
 
 def dotplot_from_enrichr(
@@ -238,9 +236,15 @@ def bar_plot_from_enrichr(
 
 
 def _version_block() -> str:
-    import importlib as _il, sys as _sys
-    pkgs = [("pandas", "pandas"), ("numpy", "numpy"), ("gseapy", "gseapy"),
-            ("matplotlib", "matplotlib")]
+    import importlib as _il
+    import sys as _sys
+
+    pkgs = [
+        ("pandas", "pandas"),
+        ("numpy", "numpy"),
+        ("gseapy", "gseapy"),
+        ("matplotlib", "matplotlib"),
+    ]
     rows = [f"| Python | {_sys.version.split()[0]} |"]
     for label, pkg in pkgs:
         try:
@@ -340,7 +344,8 @@ def run_ora(
     }
 
     with analysis_run(
-        sample_id, "bulk_enrichment",
+        sample_id,
+        "bulk_enrichment",
         params=_params,
         requested_by=requested_by,
         parent_analysis_id=parent_analysis_id,
@@ -380,7 +385,9 @@ def run_ora(
                         (csv_path, "csv", f"ORA {direction} / {lib}", "enrichment_table")
                     )
                     # 共用 pval 欄與 caption（bar + dot plot 都用）
-                    _pval_col = "Adjusted P-value" if "Adjusted P-value" in res.columns else "P-value"
+                    _pval_col = (
+                        "Adjusted P-value" if "Adjusted P-value" in res.columns else "P-value"
+                    )
                     _term_col = "Term" if "Term" in res.columns else res.columns[0]
                     n_sig = int((res[_pval_col] < pval_threshold).sum())
                     _top_row = res.nsmallest(1, _pval_col)
@@ -390,27 +397,32 @@ def run_ora(
                     # bar plot
                     bar_path = out_dir / f"{tag}_bar_{ts}.png"
                     bar_file = bar_plot_from_enrichr(
-                        res, output_path=bar_path, top_term=top_term,
-                        title=f"{direction} / {lib}"
+                        res, output_path=bar_path, top_term=top_term, title=f"{direction} / {lib}"
                     )
                     if bar_file:
                         barplot_md_parts.append(_file_to_b64_md(bar_path, f"Bar {direction}/{lib}"))
-                        artifact_files.append((
-                            bar_path, "figure",
-                            f"ORA bar plot {direction} / {lib} — {_caption}",
-                            "enrichment_barplot",
-                        ))
+                        artifact_files.append(
+                            (
+                                bar_path,
+                                "figure",
+                                f"ORA bar plot {direction} / {lib} — {_caption}",
+                                "enrichment_barplot",
+                            )
+                        )
                     # dot plot
                     png_path = out_dir / f"{tag}_{ts}.png"
                     if dotplot_from_enrichr(
                         res, output_path=png_path, top_term=top_term, title=tag
                     ):
                         dotplot_md_parts.append(_file_to_b64_md(png_path, tag))
-                        artifact_files.append((
-                            png_path, "figure",
-                            f"ORA dot plot {direction} / {lib} — {_caption}",
-                            "enrichment_dotplot",
-                        ))
+                        artifact_files.append(
+                            (
+                                png_path,
+                                "figure",
+                                f"ORA dot plot {direction} / {lib} — {_caption}",
+                                "enrichment_dotplot",
+                            )
+                        )
                 else:
                     # 失敗時 n_terms_sig 留 null：缺值不以 0 代替，否則讀起來像生物學陰性。
                     n_sig = None if outcome.status == "FAILED" else 0
@@ -454,9 +466,7 @@ def run_ora(
         n_lib = len(libraries)
         status_counts = summary_df["status"].value_counts().to_dict()
         n_failed = int(status_counts.get("FAILED", 0))
-        failed_libraries = sorted(
-            set(summary_df.loc[summary_df["status"] == "FAILED", "library"])
-        )
+        failed_libraries = sorted(set(summary_df.loc[summary_df["status"] == "FAILED", "library"]))
         # 失敗計數放前綴：summary 欄位會被截到 80 字元，放後面會被切掉。
         sig_label = str(total_sig) if has_evaluated else "NA"
         summary = (
@@ -469,23 +479,28 @@ def run_ora(
             )
         )[:80]
         n_directions = int(summary_df["direction"].nunique())
-        summary_metrics = json.dumps({
-            "n_directions": n_directions,
-            "n_libraries": n_lib,
-            "n_sig_pathways": total_sig,
-            "n_sig_pathways_status": "EVALUATED" if has_evaluated else "NOT_EVALUATED_ALL_QUERIES_FAILED",
-            "n_queries_ok": int(status_counts.get("OK", 0)),
-            "n_queries_no_hits": int(status_counts.get("NO_HITS", 0)),
-            "n_queries_empty_input": int(status_counts.get("EMPTY_INPUT", 0)),
-            "n_queries_failed": n_failed,
-            "failed_libraries": failed_libraries,
-        })
+        summary_metrics = json.dumps(
+            {
+                "n_directions": n_directions,
+                "n_libraries": n_lib,
+                "n_sig_pathways": total_sig,
+                "n_sig_pathways_status": "EVALUATED"
+                if has_evaluated
+                else "NOT_EVALUATED_ALL_QUERIES_FAILED",
+                "n_queries_ok": int(status_counts.get("OK", 0)),
+                "n_queries_no_hits": int(status_counts.get("NO_HITS", 0)),
+                "n_queries_empty_input": int(status_counts.get("EMPTY_INPUT", 0)),
+                "n_queries_failed": n_failed,
+                "failed_libraries": failed_libraries,
+            }
+        )
 
         # 生命週期收尾（complete/canonical/diagnosis/artifact flush/snapshot）由 seam 統一處理。
         for path, atype, label, subtype in artifact_files:
             run.artifact(path, atype, label, subtype)
         run.complete(
-            report_path, summary,
+            report_path,
+            summary,
             summary_metrics=json.loads(summary_metrics),
         )
 

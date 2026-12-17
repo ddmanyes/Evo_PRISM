@@ -43,7 +43,12 @@ def cleanup(*, days: int | None = None, apply: bool = False, store=None) -> dict
         store = get_store()
     expired = store.count_tool_calls_before(days)
     deleted = store.delete_tool_calls_before(days) if apply and expired else 0
-    result = {"cutoff_days": days, "would_delete": expired, "deleted": deleted, "applied": bool(apply)}
+    result = {
+        "cutoff_days": days,
+        "would_delete": expired,
+        "deleted": deleted,
+        "applied": bool(apply),
+    }
     logger.info("tool_call_log cleanup: %s", result)
     return result
 
