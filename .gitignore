@@ -1,0 +1,158 @@
+# DuckDB databases (large binary files)
+*.duckdb
+*.duckdb.wal
+
+# Parquet data files (large, regenerable from scripts)
+silver/
+gold/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# 環境變數（含 API keys，絕不 commit）
+.env
+
+# 測試覆蓋率
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# OS
+.DS_Store
+Thumbs.db
+# macOS resource forks（ExFAT 產生）
+._*
+# Office 臨時鎖檔
+~$*
+
+# Runtime logs / status（每次執行都會變，不進 git）
+logs/*.log
+logs/*_status.json
+
+# 大型數據目錄（L3 原始數據，不進 git）
+crc_visium_data/
+results_ana/
+data_ana/
+
+# MCseg / MSseg 工具（獨立專案，暫不公開）
+scripts/msseg/
+msseg_docs/
+analysis_msseg/
+backend_msseg/
+
+# Bulk RNA — 數據不進 git（L2 結果與 QC 報告體積大，以路徑記錄即可）
+bulk_rna_data/
+references/genome/
+
+# References — Google Drive 備份即可，不進 git
+references/
+reports/
+docs/academic_potential_analysis.md
+docs/architecture_audit_report.md
+*.pdf
+*.docx
+
+# uv lock file and venv symlink
+.venv
+
+# 分析產出圖檔（路徑記錄於 analysis_history.result_path，圖檔本身不進 git）
+results/
+
+# Backup 目錄（家目錄已存，避免誤建在專案內）
+bio_db_backups/
+
+# Temp / scratch files
+file_info_input.md
+*.bak
+*.duckdb.app.lock
+
+# Architecture diagram source files (keep compiled PNG in docs/images/, ignore raw sources)
+# docs/images/*.png  ← intentionally tracked (documentation assets)
+
+# MCP 設定（含本機絕對路徑，不跨機器）
+.mcp.json
+
+# IDE
+.vscode/
+.idea/
+
+# 蛋白質體數據（L3 數據，不進 git）
+proteome_data/
+
+# 大型簡報二進位檔案
+*.pptx
+
+# 臨時備份檔案
+*.bak
+
+# 論文草稿與投稿材料（非專案本體）
+docs/paper/
+gigascience_reviewer_pack/
+
+# 內部開發日誌（完整排除，非用戶所需）
+docs/logs/PROGRESS.md
+docs/logs/
+
+# 封存圖檔（舊版草圖）
+docs/images/archive/
+
+# 內部規劃與開發紀錄（非用戶需要）
+docs/plans/
+docs/logs/execution_trace.md
+docs/references/
+SESSION_RESUME.md
+CLAUDE.md
+PRESENTATION.md
+pyrightconfig.json
+
+# Benchmark 過程產物（Nextflow / Snakemake）
+.nextflow/
+.nextflow_cache/
+.nextflow_work/
+.nextflow.log*
+.snakemake/
+work/
+benchmark/
+
+# scratch 臨時腳本
+scratch/
+
+# tests — 本機測試，不上傳 GitHub
+tests/
+
+# docs/logs — 開發日誌不公開
+docs/logs/
+
+# docs/images — 只保留 README / TECHNICAL_OVERVIEW.md 有引用的架構圖
+# 保留：三層架構_eng.png, helix簡單流程圖.png, HELIX_架構圖_2.png, engram_架構圖1_eng.png, Figure8_Flywheel_Evolution.png
+docs/images/Figure5_RRF_Ablation.png
+docs/images/Figure6_Pipeline_Comparison.png
+docs/images/Figure7_HELIX_Code_Promotion.png
+
+
+# MSseg 獨立專案目錄（整個目錄不公開）
+MSseg/
+
+# 工具二進位（bftools 等，體積大且非專案本體）
+tools/
+
+# 文件鏡像目錄
+docs/docs/
+
+# Windows 路徑產出物
+i:\\
+
+# Isolated personal setup and CI evidence
+/local-data/
+/.ci-tmp/
+# SFTP intake: member identities and public keys are local state
+/sftp/

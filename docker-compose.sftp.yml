@@ -1,0 +1,28 @@
+# SFTP intake container (separate compose project; the main stack is untouched).
+#
+#   python scripts/provision_sftp_user.py add --user-id <id> --public-key-file <key.pub> --apply
+#   docker compose -f docker-compose.sftp.yml -f sftp/compose.users.yml up -d sftp
+#
+# `sftp/compose.users.yml` is generated: one bind mount per member, host staging dir ->
+# /srv/sftp/<account>/upload. The whole container sees nothing else of EP.
+name: evo_prism_sftp
+
+services:
+  sftp:
+    image: evo_prism-sftp:20261013     # built from ~/evo_prism_build/docker/sftp (see its Dockerfile)
+    restart: unless-stopped
+    ports:
+      - "${EP_BIND_ADDR:-127.0.0.1}:2222:22"         # Tailscale address only, like the web service
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, SYS_CHROOT]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 256
+    volumes:
+      - ./sftp/keys:/etc/sftp/keys:ro
+      - sftp_host_keys:/host_keys      # stable host key, so clients do not see a changed fingerprint
+
+volumes:
+  sftp_host_keys:

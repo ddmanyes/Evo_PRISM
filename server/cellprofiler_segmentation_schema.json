@@ -1,0 +1,370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EP CP Phase3 object source allowlist",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "const": "none"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "const": "provided_masks"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "const": "segmentation"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "op": {
+                    "const": "primary"
+                  },
+                  "image": {
+                    "type": "string",
+                    "maxLength": 140
+                  },
+                  "settings": {
+                    "type": "object",
+                    "properties": {
+                      "diameter_min": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1024
+                      },
+                      "diameter_max": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1024
+                      },
+                      "exclude_size": {
+                        "type": "boolean"
+                      },
+                      "exclude_border": {
+                        "type": "boolean"
+                      },
+                      "unclump": {
+                        "enum": [
+                          "None",
+                          "Intensity",
+                          "Shape"
+                        ]
+                      },
+                      "watershed": {
+                        "enum": [
+                          "None",
+                          "Intensity",
+                          "Shape",
+                          "Propagate"
+                        ]
+                      },
+                      "threshold": {
+                        "type": "object",
+                        "properties": {
+                          "method": {
+                            "enum": [
+                              "Manual",
+                              "Otsu"
+                            ]
+                          },
+                          "manual_threshold": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "units": {
+                            "const": "CP_input_units"
+                          }
+                        },
+                        "required": [
+                          "method",
+                          "manual_threshold",
+                          "units"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "diameter_min",
+                      "diameter_max",
+                      "exclude_size",
+                      "exclude_border",
+                      "unclump",
+                      "watershed",
+                      "threshold"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "op",
+                  "image",
+                  "settings"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "op": {
+                    "const": "secondary"
+                  },
+                  "parent": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "image": {
+                    "type": "string",
+                    "maxLength": 140
+                  },
+                  "settings": {
+                    "type": "object",
+                    "properties": {
+                      "method": {
+                        "enum": [
+                          "Distance - N",
+                          "Propagation",
+                          "Watershed - Gradient",
+                          "Watershed - Image"
+                        ]
+                      },
+                      "distance": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 256
+                      },
+                      "regularization": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "fill_holes": {
+                        "type": "boolean"
+                      },
+                      "threshold": {
+                        "type": "object",
+                        "properties": {
+                          "method": {
+                            "enum": [
+                              "Manual",
+                              "Otsu"
+                            ]
+                          },
+                          "manual_threshold": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "units": {
+                            "const": "CP_input_units"
+                          }
+                        },
+                        "required": [
+                          "method",
+                          "manual_threshold",
+                          "units"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "method",
+                      "distance",
+                      "regularization",
+                      "fill_holes",
+                      "threshold"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "op",
+                  "parent",
+                  "image",
+                  "settings"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "op": {
+                    "const": "tertiary"
+                  },
+                  "primary": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "secondary": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "settings": {
+                    "type": "object",
+                    "properties": {
+                      "shrink_primary": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "shrink_primary"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "op",
+                  "primary",
+                  "secondary",
+                  "settings"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                    "maxLength": 56
+                  },
+                  "op": {
+                    "const": "area_filter"
+                  },
+                  "input": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "settings": {
+                    "type": "object",
+                    "properties": {
+                      "minimum": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "maximum": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "minimum",
+                      "maximum"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "op",
+                  "input",
+                  "settings"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "relations": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "properties": {
+              "parent": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "child": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "distance": {
+                "enum": [
+                  "None",
+                  "Centroid",
+                  "Minimum",
+                  "Both"
+                ]
+              }
+            },
+            "required": [
+              "parent",
+              "child",
+              "distance"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "measure_sets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+          }
+        }
+      },
+      "required": [
+        "mode",
+        "steps",
+        "relations",
+        "measure_sets"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "x-runtime-rules": [
+    "finite numeric; bool not numeric",
+    "generated set IDs unique; filter additionally reserves id_removed",
+    "set references prior only; image refs selected raw channel or prior processing step",
+    "segmentation image must have finite0..1 CP reader-domain values; no hidden normalization",
+    "manual_threshold units fixed CP_input_units",
+    "provided_masks mode requires nucleus mask; segmentation mode rejects masks",
+    "measure_sets and relations reference existing actual object sets; no row-order identity",
+    "Filter retains original and removed source mapping",
+    "all geometry is candidate/proxy; no biological quality claims",
+    "Explicit Relate cannot overwrite an existing native parent/child relationship; native relationships are already exported"
+  ]
+}

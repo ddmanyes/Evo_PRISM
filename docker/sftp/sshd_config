@@ -1,0 +1,36 @@
+# Key-only SFTP for EP members. Every member is in group sftpusers and is chrooted.
+Port 22
+HostKey /host_keys/ssh_host_ed25519_key
+
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+AuthorizedKeysFile /etc/ssh/authorized/%u
+StrictModes yes
+AllowGroups sftpusers
+
+AllowTcpForwarding no
+AllowAgentForwarding no
+AllowStreamLocalForwarding no
+X11Forwarding no
+PermitTTY no
+PermitTunnel no
+GatewayPorts no
+PermitUserEnvironment no
+PermitUserRC no
+
+MaxAuthTries 3
+MaxSessions 4
+LoginGraceTime 20
+ClientAliveInterval 60
+ClientAliveCountMax 10
+LogLevel VERBOSE
+
+Subsystem sftp internal-sftp
+
+Match Group sftpusers
+    ChrootDirectory /srv/sftp/%u
+    # files land with group-readable bits; symlinks/hardlinks are refused (EP rejects them anyway)
+    ForceCommand internal-sftp -d /upload -u 0007 -P symlink,hardlink

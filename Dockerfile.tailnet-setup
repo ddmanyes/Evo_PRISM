@@ -1,0 +1,7 @@
+# Immutable safety release base; preserves existing CellChat and HTTP retirement.
+FROM evo_prism-evo-prism:tailnet-base-c503914d61e0
+COPY --chown=evoprism:evoprism server/auth.py /app/server/auth.py
+COPY --chown=evoprism:evoprism server/shared_key_registry.py /app/server/shared_key_registry.py
+COPY --chown=evoprism:evoprism server/ep_client_setup.py /app/server/ep_client_setup.py
+COPY --chown=evoprism:evoprism server/web_app.py /app/server/web_app.py
+COPY --chown=evoprism:evoprism server/bio_memory_server.py /app/server/bio_memory_server.py

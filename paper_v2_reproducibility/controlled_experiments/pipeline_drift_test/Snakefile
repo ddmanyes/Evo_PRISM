@@ -1,0 +1,8 @@
+rule deg:
+    input:
+        counts="counts.csv",
+        coldata="coldata.tsv",
+    output:
+        "deg_out.csv",
+    shell:
+        "/data/evo_prism/.venv/bin/python compute_deg.py {input.counts} {input.coldata} {output}"

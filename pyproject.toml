@@ -1,0 +1,182 @@
+[project]
+name = "evo-prism"
+version = "0.1.0"
+description = "Natural language general-purpose evolutionary agent platform: MCP Agent + HELIX tool versioning + ENGRAM semantic memory."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "Chan Chi Ru", email = "144181747+ddmanyes@users.noreply.github.com"},
+]
+keywords = [
+    "ai-agent",
+    "mcp",
+    "self-evolving-agent",
+    "evolutionary-computing",
+    "semantic-memory",
+    "duckdb",
+    "natural-language-processing",
+    "knowledge-management",
+    "llm",
+    "bioinformatics",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    # === 核心資料庫 ===
+    "duckdb>=1.1.0",
+    "pyarrow>=14.0.0",
+    "psycopg2-binary>=2.9.0",
+    # === 生資分析 ===
+    "anndata>=0.10.0",
+    "scanpy>=1.10.0",
+    "pandas>=2.0.0",
+    "numpy>=1.24.0",
+    "scipy>=1.11.0",
+    "celltypist>=1.6.0",
+    # stain_quant 與 cellprofiler_* 影像模組實際 import skimage；正式映像有 0.26.0，
+    # 但先前沒宣告，uv 建出的環境跑不動那些模組與任何經 web_app 觸及它們的測試。
+    "scikit-image>=0.22.0",
+    # === 視覺化 ===
+    "matplotlib>=3.7.0",
+    "seaborn>=0.13.0",
+    # === MCP Server ===
+    "mcp>=1.0.0",
+    # === Telegram Bot（Phase 0）===
+    "python-telegram-bot>=21.0",
+    # === 環境設定 ===
+    "python-dotenv>=1.0.0",
+    "pyyaml>=6.0",
+    "rich>=13.0.0",
+    "tqdm>=4.65.0",
+    "requests>=2.34.2",
+    "anthropic>=0.102.0",
+    "openai>=1.0.0",
+    "fastapi>=0.136.1",
+    "uvicorn>=0.47.0",
+    "mistune>=3.2.1",
+    "radon>=6.0.1",
+    "tabulate>=0.9.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/ddmanyes/Evo_PRISM"
+"Bug Tracker" = "https://github.com/ddmanyes/Evo_PRISM/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.6.0",
+    "jupyterlab>=4.0.0",
+    "ipykernel>=6.0.0",
+]
+
+bulk-analysis = [
+    "omicverse",
+    "gseapy",
+    "adjusttext",
+    "pydeseq2",
+]
+
+embedding-google = [
+    "google-genai>=0.3.0",
+]
+
+embedding-openai = [
+    "openai>=1.0.0",
+]
+
+embedding-local = [
+    "sentence-transformers>=3.0.0",
+]
+
+# MCseg cell segmentation (bio_run_mcseg_roi/fullslide) — analysis/mcseg_wrapper.py
+# imports MSseg/backend in-process (sys.path insert, not a subprocess/separate venv),
+# whose segmentation step (MSseg/backend/src/segmentation/cellpose_runner.py) needs
+# cellpose. Not previously declared anywhere in this pyproject.
+# squidpy: added 2026-07-21 for post-mcseg single-cell spatial tools (neighborhood
+# enrichment etc.) — analysis/sc_spatial_tools.py, built off the skin-wound
+# bundle. Kept in the same extra as cellpose since both ship in the mcseg-capable image.
+mcseg = [
+    "cellpose>=3.0.0",
+    "squidpy>=1.4.0",
+]
+
+# === Agent 大腦 ===
+anthropic = [
+    "anthropic>=0.102.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# ExFAT 磁碟不支援 symlink，venv 建在 SSD 並 symlink 過來
+# 執行前先設定：
+#   export UV_PROJECT_ENVIRONMENT=/Volumes/SSD/envs/bioagent
+# 或手動建立 symlink：
+#   uv venv /Volumes/SSD/envs/bioagent
+#   ln -s /Volumes/SSD/envs/bioagent .venv
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = "test_*.py"
+python_functions = "test_*"
+asyncio_mode = "auto"
+
+# ── Coverage 基線（2026-05-20：整體 55%）──────────────────────────────────────
+# 不在預設 pytest 跑（會拖慢套件）；量基線時顯式加旗標：
+#   pytest --cov=analysis --cov=server --cov=config --cov=scheduler --cov-report=term-missing
+# 已知盲區（待補測試）：server/agent.py 33%、bulk_eda/pathway_scoring/multiomics 等 0%
+[tool.coverage.run]
+source = ["analysis", "server", "config", "scheduler"]
+omit = ["*/__pycache__/*", "*/candidates/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+
+[dependency-groups]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.6.0",
+]
+
+# ── Ruff（lint + format）─────────────────────────────────────────────────────
+# 保守起步：只用預設規則集（E4/E7/E9/F：致命錯誤 + 明顯 bug），不開風格嚴選，
+# 避免 25k 行首次掃描被淹沒。日後可漸進加開。
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+# 參考用 / 第三方 / 執行期產物：不納入 lint（results/ 已由 .gitignore 排除）
+extend-exclude = [
+    "analysis_msseg", "backend_msseg", "msseg_docs",
+    "data_ana", "results_ana", "crc_visium_data",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"config/__init__.py" = ["F403"]            # 刻意 re-export settings（from .settings import *）
+"server/web_app.py" = ["E402"]             # sys.path 注入 + load_dotenv 後才 import
+"analysis/artifact_registry.py" = ["E402"] # 同上：先載 vss 擴充再 import
+"analysis/*.py" = ["E402"]                 # matplotlib.use("Agg") + sys.path.insert 後才 import local modules
+"server/agent.py" = ["E402"]               # 延遲 import submodule 在函數定義後（避免循環 import）
+"tests/*" = ["E402"]                        # 測試常在中段重組 import（mock 邊界）
+
+[tool.hatch.build.targets.wheel]
+packages = ["analysis", "server", "config", "scheduler", "store", "worker"]

@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EP CP phase2 processing allowlist",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "ep-cp-processing/v1"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "op": {
+                "const": "illumination_calculate"
+              },
+              "input": {
+                "type": "string",
+                "maxLength": 140
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "intensity_choice": {
+                    "enum": [
+                      "Regular",
+                      "Background"
+                    ]
+                  },
+                  "rescale_option": {
+                    "enum": [
+                      "No",
+                      "Yes",
+                      "Median"
+                    ]
+                  },
+                  "smoothing_method": {
+                    "enum": [
+                      "No smoothing",
+                      "Gaussian Filter",
+                      "Median Filter",
+                      "Smooth to Average"
+                    ]
+                  },
+                  "size_of_smoothing_filter": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  },
+                  "block_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 512
+                  }
+                },
+                "required": [
+                  "intensity_choice",
+                  "rescale_option",
+                  "smoothing_method",
+                  "size_of_smoothing_filter",
+                  "block_size"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "input",
+              "settings"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "op": {
+                "const": "illumination_apply"
+              },
+              "input": {
+                "type": "string",
+                "maxLength": 140
+              },
+              "illumination": {
+                "type": "string",
+                "maxLength": 140
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "const": "Divide"
+                  }
+                },
+                "required": [
+                  "method"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "input",
+              "illumination",
+              "settings"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "op": {
+                "const": "smooth"
+              },
+              "input": {
+                "type": "string",
+                "maxLength": 140
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "enum": [
+                      "Gaussian Filter",
+                      "Median Filter",
+                      "Circular Average Filter",
+                      "Smooth to Average"
+                    ]
+                  },
+                  "object_size": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "required": [
+                  "method",
+                  "object_size"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "input",
+              "settings"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "op": {
+                "const": "image_math"
+              },
+              "inputs": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "image": {
+                      "type": "string",
+                      "maxLength": 140
+                    },
+                    "factor": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "image",
+                    "factor"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "enum": [
+                      "Add",
+                      "Subtract",
+                      "Multiply",
+                      "Divide",
+                      "Average",
+                      "Absolute Difference"
+                    ]
+                  }
+                },
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "inputs",
+              "settings"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "measure_outputs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "properties": {
+          "step_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+          },
+          "channel_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+          }
+        },
+        "required": [
+          "step_id",
+          "channel_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "steps",
+    "measure_outputs"
+  ],
+  "additionalProperties": false,
+  "x-runtime-rules": [
+    "finite numeric only; bool never numeric",
+    "all refs raw:<selected channel id> or previously defined step id; no cycles/forward refs",
+    "step IDs unique; processed channel IDs unique and distinct from raw IDs",
+    "raw all selected channels always measured; no caller units/source_state override",
+    "image_math additive operands same derived unit and multiplier; multiply/divide units derived",
+    "Apply Subtract unsupported; use signed ImageMath Subtract",
+    "nonfinite output saved then FAIL; denominator zero fails before division; no auto clip/rescale/replace_nan",
+    "all processing domains original YX with no masked/cropped pixels; unsupported masks saved then FAIL",
+    "measure_outputs step_id unique; no singleton processing/padded-domain filtering"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "sample_id": "visium_human_lymph_node_demo",
+  "modality": "spatial_visium",
+  "organism": "Homo sapiens",
+  "source": "10x Genomics Public Datasets (V1_Human_Lymph_Node)",
+  "data_path": "/data/bio_db/gold/visium_human_lymph_node_demo"
+}
